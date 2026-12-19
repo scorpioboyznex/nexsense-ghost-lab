@@ -50,10 +50,10 @@ const SECTIONS: Section[] = [
   {
     title: '6. Kamera Ghost Detector (SLS)',
     body: [
-      'Nyalakan SLS deteksi gerakan dan letakkan HP diam menghadap ruangan. Figur garis digambar di area gambar yang paling berubah antar-frame, lengkap dengan kotak pelacak dan skor gerakan.',
-      'Skor gerakan 0–100: di bawah 12 tenang, 35 ke atas dicatat ke timeline sesi. Orang lewat, tirai bergerak, cahaya berubah, dan HP bergeser semuanya menggambar figur — itu deteksi perubahan gambar, bukan deteksi tubuh/makhluk.',
+      'Ghost Cam memakai model pose MediaPipe asli yang berjalan lokal di HP (33 titik tubuh). Skeleton neon HANYA muncul saat model menemukan bentuk mirip manusia — ruangan kosong tidak ada stickman, hanya status MEMINDAI.',
+      'Angka keyakinan adalah rata-rata visibilitas titik tubuh model. Sensitivitas mengatur ambang: 0,3 longgar (lebih sering salah tafsir furnitur/gantungan baju sebagai orang), 0,7 ketat. Skeleton yang muncul di ruangan kosong hampir selalu benda mirip orang — periksa bendanya, itu bukan bukti hantu.',
       'Filter: Night Vision (hijau), Red Light (merah, menjaga adaptasi mata gelap), Thermal-style (oranye). Semuanya tint visual — HP tidak punya inframerah atau sensor panas, gelap total tetap gelap tanpa senter.',
-      'Foto bukti menyimpan gambar dengan cap waktu di nama file. Video direkam apa adanya tanpa overlay figur.',
+      'Mode Rekam menyediakan senter, rekam video, dan foto bukti bercap waktu (kamera pose tidak punya torch). Video direkam tanpa overlay skeleton.',
     ],
   },
   {

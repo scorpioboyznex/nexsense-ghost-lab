@@ -2,7 +2,7 @@
   "expo": {
     "name": "NEXSENSE Ghost Lab",
     "slug": "nexsense-ghost-lab",
-    "version": "0.4.0",
+    "version": "0.5.0",
     "orientation": "portrait",
     "scheme": "nexsense",
     "userInterfaceStyle": "dark",
@@ -44,6 +44,13 @@
         "expo-audio",
         {
           "microphonePermission": "NEXSENSE memakai mikrofon untuk merekam sesi EVP saat Anda menekan tombol rekam."
+        }
+      ],
+      [
+        "react-native-pose-detection",
+        {
+          "model": "lite",
+          "cameraPermissionText": "NEXSENSE memakai kamera untuk deteksi bentuk manusia lokal selama investigasi."
         }
       ]
     ]

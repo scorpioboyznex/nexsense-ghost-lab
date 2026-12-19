@@ -3,7 +3,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
 import { Accelerometer, Barometer, Gyroscope, LightSensor, Magnetometer } from 'expo-sensors';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, BackHandler, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Baseline, SensorKey, computeAnomaly, computeBaseline } from './src/anomaly';
 import AboutScreen from './src/screens/AboutScreen';
 import CameraScreen from './src/screens/CameraScreen';
@@ -258,6 +258,23 @@ export default function App(): React.JSX.Element {
     [recordEvent],
   );
 
+  const goBack = useCallback((): void => {
+    if (showAbout) setShowAbout(false);
+    else setTab('lab');
+  }, [showAbout]);
+
+  // Hardware back Android: kembali ke Lab, bukan keluar dari tab mana pun.
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (showAbout || tab !== 'lab') {
+        goBack();
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [showAbout, tab, goBack]);
+
   const finishOnboarding = useCallback((): void => {
     setOnboarded(true);
     AsyncStorage.setItem(ONBOARDING_KEY, 'done').catch(() => undefined);
@@ -289,6 +306,16 @@ export default function App(): React.JSX.Element {
       style={styles.root}
     >
       <StatusBar style="light" />
+      {showAbout || tab !== 'lab' ? (
+        <View style={styles.backBar}>
+          <Pressable style={styles.backBtn} onPress={goBack} accessibilityRole="button" accessibilityLabel="Kembali ke Lab">
+            <Text style={styles.backText}>← Kembali</Text>
+          </Pressable>
+          <Text style={styles.backTitle}>
+            {showAbout ? 'Tentang' : TABS.find((t) => t.key === tab)?.label}
+          </Text>
+        </View>
+      ) : null}
       <View style={styles.body}>
         {showAbout ? (
           <AboutScreen onClose={() => setShowAbout(false)} onDataWiped={() => setSessions([])} />
@@ -363,6 +390,10 @@ export default function App(): React.JSX.Element {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: COLORS.bg },
   body: { flex: 1 },
+  backBar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 2 },
+  backBtn: { borderWidth: 1.5, borderColor: COLORS.neon, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: 'rgba(0,229,255,0.14)', ...glow(COLORS.neon, 10, 0.7) },
+  backText: { color: '#fff', fontWeight: '900', fontSize: 14 },
+  backTitle: { color: '#fff', fontWeight: '900', fontSize: 17, letterSpacing: 1, textShadowColor: COLORS.neon, textShadowRadius: 8 },
   tabBar: {
     flexDirection: 'row',
     borderTopWidth: 2,

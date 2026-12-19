@@ -3,6 +3,12 @@
 Aplikasi investigasi anomali multi-sensor oleh **Scorpio Boyz Nex**.
 Tagline: *Silent. Loyal. Next.* Identitas visual: **3D blue neon glowing cyberpunk**.
 
+## v0.5.0 — Ghost Cam pose detection asli
+
+- Skeleton MediaPipe (react-native-pose-detection, model lite) HANYA muncul saat bentuk mirip manusia terdeteksi; figur idle persisten v0.4 dihapus.
+- Tombol Kembali + hardware back Android ke Lab.
+- Ghost Cam full-screen HUD ringkas, kontrol filter/facing/deteksi/sensitivitas + Mode Rekam (senter/video/foto).
+
 ## v0.4.0 — Ghost Cam jadi bintang
 
 - Tab **Ghost Cam** + tombol hero besar **BUKA GHOST CAM** di Lab.
