@@ -1,1 +1,51 @@
-{"expo":{"android":{"adaptiveIcon":{"backgroundColor":"#020617"},"package":"com.scorpioboyznex.nexsense"},"ios":{"bundleIdentifier":"com.scorpioboyznex.nexsense","supportsTablet":false},"name":"NEXSENSE Ghost Lab","orientation":"portrait","scheme":"nexsense","slug":"nexsense-ghost-lab","userInterfaceStyle":"dark","version":"0.1.0"}}
+{
+  "expo": {
+    "name": "NEXSENSE Ghost Lab",
+    "slug": "nexsense-ghost-lab",
+    "version": "0.2.0",
+    "orientation": "portrait",
+    "scheme": "nexsense",
+    "userInterfaceStyle": "dark",
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "cover",
+      "backgroundColor": "#020617"
+    },
+    "android": {
+      "package": "com.scorpioboyznex.nexsense",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#020617"
+      },
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO"
+      ]
+    },
+    "ios": {
+      "bundleIdentifier": "com.scorpioboyznex.nexsense",
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSCameraUsageDescription": "NEXSENSE memakai kamera untuk pratinjau malam dan deteksi gerakan antar-frame selama investigasi.",
+        "NSMicrophoneUsageDescription": "NEXSENSE memakai mikrofon untuk merekam sesi EVP saat Anda menekan tombol rekam."
+      }
+    },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "NEXSENSE memakai kamera untuk pratinjau malam dan deteksi gerakan antar-frame selama investigasi.",
+          "microphonePermission": "NEXSENSE memakai mikrofon untuk merekam video investigasi dengan suara.",
+          "recordAudioAndroid": true
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "NEXSENSE memakai mikrofon untuk merekam sesi EVP saat Anda menekan tombol rekam."
+        }
+      ]
+    ]
+  }
+}

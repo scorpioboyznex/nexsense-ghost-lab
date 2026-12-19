@@ -6,6 +6,8 @@ export interface SpikeEvent {
   at: string;
   score: number;
   dominant: SensorKey | null;
+  /** 'sensor' = lonjakan skor anomali, 'gerakan' = deteksi gerakan kamera. */
+  kind?: 'sensor' | 'gerakan';
 }
 
 export interface SessionRecord {
@@ -45,7 +47,26 @@ export function sessionToCsv(session: SessionRecord): string {
     lines.push(`${s.at},${s.score},${s.dominant ?? ''},cuplikan`);
   });
   session.spikes.forEach((s) => {
-    lines.push(`${s.at},${s.score},${s.dominant ?? ''},lonjakan`);
+    lines.push(`${s.at},${s.score},${s.dominant ?? ''},${s.kind === 'gerakan' ? 'gerakan_kamera' : 'lonjakan'}`);
   });
   return lines.join('\n');
+}
+
+/** Ringkasan sesi teks untuk dibagikan (jujur, tanpa klaim paranormal). */
+export function sessionSummary(session: SessionRecord): string {
+  const start = new Date(session.startedAt);
+  const end = new Date(session.endedAt);
+  const durasiDetik = Math.max(0, Math.round((end.getTime() - start.getTime()) / 1000));
+  const menit = Math.floor(durasiDetik / 60);
+  const detik = durasiDetik % 60;
+  const gerakan = session.spikes.filter((s) => s.kind === 'gerakan').length;
+  const sensor = session.spikes.length - gerakan;
+  return [
+    'NEXSENSE — Ghost Hunt Lab (Scorpio Boyz Nex)',
+    `Sesi: ${start.toLocaleString('id-ID')}`,
+    `Durasi: ${menit} menit ${detik} detik`,
+    `Skor anomali puncak: ${session.peakScore}/100`,
+    `Lonjakan sensor: ${sensor} · Kejadian gerakan kamera: ${gerakan}`,
+    'Catatan: skor mengukur perubahan sensor terhadap baseline ruangan, bukan bukti keberadaan jin/hantu.',
+  ].join('\n');
 }

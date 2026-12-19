@@ -23,6 +23,23 @@ Yang dilakukan aplikasi ini:
 6. Menyediakan **mode simulasi bank kata** yang dilabeli terang-terangan:
    *"Simulasi hiburan — kata dipilih dari bank kata berdasarkan perubahan
    sensor, bukan komunikasi roh."*
+7. **Kamera malam** (tab Kamera): pratinjau kamera belakang, senter,
+   tint mode malam, rekam video lokal, dan **deteksi gerakan antar-frame**
+   yang benar-benar jalan — foto berkala ~0,7 detik kualitas rendah
+   di-decode lalu diringkas jadi grid kecerahan 16x12; skor gerakan adalah
+   rata-rata selisih kecerahan antar-frame (`src/motion.ts`). Foto analisis
+   tidak disimpan. Kejadian gerakan signifikan dicatat ke timeline sesi.
+8. **Perekam EVP** (tab EVP): rekam audio sesi, grafik level suara
+   real-time dari metering mikrofon, putar ulang, bagikan, hapus, daftar
+   rekaman lokal. Tanpa transkripsi AI — model transkripsi terbukti
+   berhalusinasi kata pada audio sunyi.
+9. **Jurnal sesi** (tab Jurnal): ringkasan sesi (durasi, skor puncak,
+   lonjakan sensor, kejadian gerakan) yang bisa dibagikan sebagai teks,
+   plus ekspor CSV.
+10. Onboarding singkat + halaman **Tentang & Etika** (kejujuran konsep,
+    peringatan karbon monoksida, izin properti, privasi data lokal).
+
+Navigasi tab: **Lab · Kamera · EVP · Jurnal · Simulasi**.
 
 Skor tinggi berarti lingkungan atau posisi HP berubah. Itu saja.
 
@@ -43,12 +60,15 @@ saat ruangan sangat stabil. Skor gabungan adalah rata-rata z berbobot
 ## Stack
 
 - Expo SDK 58 + React Native 0.88 + React 19.3 + TypeScript strict
-- `expo-sensors` untuk sensor, AsyncStorage untuk jurnal lokal,
-  `expo-file-system` + `expo-sharing` untuk ekspor CSV
+- `expo-sensors` (sensor), `expo-camera` (kamera malam + video),
+  `expo-audio` (perekam EVP + metering), `jpeg-js` (decode frame untuk
+  deteksi gerakan), AsyncStorage (jurnal + metadata rekaman lokal),
+  `expo-file-system` + `expo-sharing` (ekspor CSV/video/audio)
 - Android dulu, iOS menyusul dari codebase yang sama
-- Siap prebuild/dev client (`npx expo prebuild`) untuk modul native fase
-  berikutnya (kamera malam, mikrofon PCM/FFT). Fitur sensor MVP juga jalan
-  di Expo Go, tapi dev client adalah jalur resmi proyek ini.
+- Build APK release otomatis via GitHub Actions tiap push ke `main`
+  (`.github/workflows/build-apk.yml`, `assembleRelease`, JS bundle
+  tertanam — APK bisa jalan sendiri tanpa server Metro)
+- Ikon + splash blue glowing digenerate lokal: `python3 scripts/make-assets.py`
 
 ## Cara menjalankan
 
@@ -76,11 +96,17 @@ npm run typecheck
 ## Struktur
 
 ```
-App.tsx            Layar utama: skor, sensor, Jelaskan Ini, timeline,
-                   simulasi, jurnal sesi
-src/anomaly.ts     Baseline, formula skor anomali, penjelasan penyebab biasa
-src/words.ts       Bank kata simulasi + pemilih kata deterministik
-src/storage.ts     Jurnal sesi lokal (AsyncStorage) + ekspor CSV
+App.tsx                  Tab Lab/Kamera/EVP/Jurnal/Simulasi, state sensor & sesi
+src/anomaly.ts           Baseline, formula skor anomali, penjelasan penyebab biasa
+src/motion.ts            Deteksi gerakan antar-frame (grid luminance 16x12)
+src/words.ts             Bank kata simulasi + pemilih kata deterministik
+src/storage.ts           Jurnal sesi lokal + ekspor CSV + ringkasan sesi
+src/recordings.ts        Metadata rekaman EVP lokal
+src/theme.ts             Warna + gaya bersama (blue glowing cyberpunk)
+src/screens/             LabScreen, CameraScreen, EvpScreen, JournalScreen,
+                         SimulationScreen, AboutScreen, OnboardingScreen
+assets/                  icon.png, adaptive-icon.png, splash.png
+scripts/make-assets.py   Generator ikon/splash lokal (Pillow)
 ```
 
 ## Batasan yang diketahui
@@ -90,9 +116,19 @@ src/storage.ts     Jurnal sesi lokal (AsyncStorage) + ekspor CSV
   "tidak tersedia di HP ini" apa adanya, tidak mengarang angka.
 - Magnetometer HP tidak terkalibrasi laboratorium; nilainya relatif
   terhadap baseline ruangan, bukan pengukuran absolut.
-- Belum ada kamera malam, perekam EVP/spektrogram, atau ekspor klip video —
-  itu fase 2.
-- Data sesi hanya tersimpan lokal di HP, tidak dikirim ke server mana pun.
+- Mode malam kamera adalah tint biru + senter, bukan penglihatan
+  inframerah — gelap total tetap gelap.
+- Deteksi gerakan memakai foto berkala, bukan analisis video real-time
+  per-frame; gerakan sangat cepat di antara dua foto bisa terlewat, dan
+  perubahan cahaya/HP bergeser ikut menaikkan skor.
+- Grafik EVP adalah level suara dari metering, **bukan spektrogram
+  frekuensi** — PCM mentah tidak tersedia di managed Expo, dan kami tidak
+  mengklaim sebaliknya. Spektrogram asli butuh modul native PCM + FFT.
+- Video kamera direkam apa adanya **tanpa overlay grafik sensor** dan
+  bukan ekspor klip 9:16 ber-overlay — itu butuh pemrosesan video native
+  yang belum ada di versi ini.
+- Data sesi, rekaman, dan video hanya tersimpan lokal di HP, tidak
+  dikirim ke server mana pun.
 
 ## Keamanan & etika
 

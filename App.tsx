@@ -1,48 +1,43 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { StatusBar } from 'expo-status-bar';
 import { Accelerometer, Barometer, Gyroscope, LightSensor, Magnetometer } from 'expo-sensors';
-import * as FileSystem from 'expo-file-system/legacy';
-import * as Sharing from 'expo-sharing';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  AccessibilityInfo,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import {
-  Baseline,
-  EXPLANATIONS,
-  SENSOR_LABEL,
-  SENSOR_UNIT,
-  SensorKey,
-  computeAnomaly,
-  computeBaseline,
-} from './src/anomaly';
-import { SessionRecord, SpikeEvent, loadSessions, saveSession, sessionToCsv } from './src/storage';
-import { pickSimulatedWord } from './src/words';
+import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Baseline, SensorKey, computeAnomaly, computeBaseline } from './src/anomaly';
+import AboutScreen from './src/screens/AboutScreen';
+import CameraScreen from './src/screens/CameraScreen';
+import EvpScreen from './src/screens/EvpScreen';
+import JournalScreen from './src/screens/JournalScreen';
+import LabScreen, { ALL_SENSORS, Availability, SensorValues } from './src/screens/LabScreen';
+import OnboardingScreen from './src/screens/OnboardingScreen';
+import SimulationScreen from './src/screens/SimulationScreen';
+import { SessionRecord, SpikeEvent, loadSessions, saveSession } from './src/storage';
+import { COLORS } from './src/theme';
 
 const CALIBRATION_SECONDS = 30;
 const SPIKE_THRESHOLD = 60;
 const SPIKE_COOLDOWN_MS = 5000;
-const ALL_SENSORS: SensorKey[] = ['magnetometer', 'akselerometer', 'giroskop', 'barometer', 'cahaya'];
+const ONBOARDING_KEY = 'nexsense.onboarding.v1';
 
-type SensorValues = Partial<Record<SensorKey, number>>;
-type Availability = Partial<Record<SensorKey, boolean>>;
+type TabKey = 'lab' | 'kamera' | 'evp' | 'jurnal' | 'simulasi';
+
+const TABS: { key: TabKey; label: string }[] = [
+  { key: 'lab', label: 'Lab' },
+  { key: 'kamera', label: 'Kamera' },
+  { key: 'evp', label: 'EVP' },
+  { key: 'jurnal', label: 'Jurnal' },
+  { key: 'simulasi', label: 'Simulasi' },
+];
 
 function magnitude(x: number, y: number, z: number): number {
   return Math.sqrt(x * x + y * y + z * z);
 }
 
-function formatValue(key: SensorKey, value: number | undefined): string {
-  if (value === undefined) return '—';
-  const digits = key === 'barometer' ? 2 : key === 'cahaya' ? 0 : 2;
-  return `${value.toFixed(digits)} ${SENSOR_UNIT[key]}`;
-}
-
 export default function App(): React.JSX.Element {
+  const [tab, setTab] = useState<TabKey>('lab');
+  const [showAbout, setShowAbout] = useState(false);
+  const [onboarded, setOnboarded] = useState<boolean | null>(null);
+
   const [values, setValues] = useState<SensorValues>({});
   const [available, setAvailable] = useState<Availability>({});
   const [baseline, setBaseline] = useState<Baseline | null>(null);
@@ -51,7 +46,6 @@ export default function App(): React.JSX.Element {
   const [spikes, setSpikes] = useState<SpikeEvent[]>([]);
   const [sessions, setSessions] = useState<SessionRecord[]>([]);
   const [sessionActive, setSessionActive] = useState(false);
-  const [simWord, setSimWord] = useState<string | null>(null);
   const [reduceMotion, setReduceMotion] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -64,11 +58,13 @@ export default function App(): React.JSX.Element {
     spikes: SpikeEvent[];
     samples: SessionRecord['samples'];
   } | null>(null);
-  const simSaltRef = useRef(0);
 
   useEffect(() => {
     AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion).catch(() => undefined);
     loadSessions().then(setSessions).catch(() => undefined);
+    AsyncStorage.getItem(ONBOARDING_KEY)
+      .then((v) => setOnboarded(v === 'done'))
+      .catch(() => setOnboarded(true));
   }, []);
 
   useEffect(() => {
@@ -137,36 +133,43 @@ export default function App(): React.JSX.Element {
     [values, baseline],
   );
 
-  // Catat lonjakan + cuplikan sesi.
+  const recordEvent = useCallback((event: SpikeEvent): void => {
+    setSpikes((prev) => [event, ...prev].slice(0, 50));
+    sessionRef.current?.spikes.push(event);
+  }, []);
+
+  // Catat lonjakan sensor + skor puncak sesi.
   useEffect(() => {
     if (!baseline) return;
     const now = Date.now();
     if (anomaly.score >= SPIKE_THRESHOLD && now - lastSpikeRef.current > SPIKE_COOLDOWN_MS) {
       lastSpikeRef.current = now;
-      const event: SpikeEvent = {
+      recordEvent({
         at: new Date(now).toISOString(),
         score: anomaly.score,
         dominant: anomaly.dominant,
-      };
-      setSpikes((prev) => [event, ...prev].slice(0, 50));
-      sessionRef.current?.spikes.push(event);
+        kind: 'sensor',
+      });
     }
     if (sessionRef.current) {
       sessionRef.current.peak = Math.max(sessionRef.current.peak, anomaly.score);
     }
-  }, [anomaly, baseline]);
+  }, [anomaly, baseline, recordEvent]);
 
+  // Cuplikan skor tiap 2 detik selama sesi (untuk CSV).
+  const anomalyRef = useRef(anomaly);
+  anomalyRef.current = anomaly;
   useEffect(() => {
     if (!sessionActive) return;
     const id = setInterval(() => {
       sessionRef.current?.samples.push({
         at: new Date().toISOString(),
-        score: anomaly.score,
-        dominant: anomaly.dominant,
+        score: anomalyRef.current.score,
+        dominant: anomalyRef.current.dominant,
       });
     }, 2000);
     return () => clearInterval(id);
-  }, [sessionActive, anomaly]);
+  }, [sessionActive]);
 
   const startCalibration = useCallback((): void => {
     calibSamplesRef.current = {};
@@ -199,7 +202,7 @@ export default function App(): React.JSX.Element {
     if (!sessionActive) {
       sessionRef.current = { startedAt: new Date().toISOString(), peak: 0, spikes: [], samples: [] };
       setSessionActive(true);
-      setNotice('Sesi investigasi dimulai. Data hanya tersimpan lokal di HP ini.');
+      setNotice('Sesi investigasi dimulai. Kejadian sensor & gerakan kamera dicatat lokal di HP ini.');
       return;
     }
     const current = sessionRef.current;
@@ -216,231 +219,117 @@ export default function App(): React.JSX.Element {
     };
     const next = await saveSession(record);
     setSessions(next);
-    setNotice(`Sesi tersimpan lokal. Skor puncak ${record.peakScore}, ${record.spikes.length} lonjakan.`);
+    setNotice(`Sesi tersimpan lokal. Skor puncak ${record.peakScore}, ${record.spikes.length} kejadian. Lihat tab Jurnal.`);
   }, [sessionActive]);
 
-  const exportCsv = useCallback(async (session: SessionRecord): Promise<void> => {
-    try {
-      const uri = `${FileSystem.documentDirectory}nexsense-sesi-${session.id}.csv`;
-      await FileSystem.writeAsStringAsync(uri, sessionToCsv(session));
-      if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(uri, { mimeType: 'text/csv' });
-      } else {
-        setNotice(`CSV tersimpan di ${uri}`);
-      }
-    } catch {
-      setNotice('Ekspor CSV gagal di perangkat ini.');
-    }
+  const onMotionEvent = useCallback(
+    (score: number): void => {
+      recordEvent({ at: new Date().toISOString(), score, dominant: null, kind: 'gerakan' });
+    },
+    [recordEvent],
+  );
+
+  const finishOnboarding = useCallback((): void => {
+    setOnboarded(true);
+    AsyncStorage.setItem(ONBOARDING_KEY, 'done').catch(() => undefined);
   }, []);
 
-  const askSimulatedWord = useCallback((): void => {
-    simSaltRef.current += 1;
-    const base = valuesRef.current.magnetometer ?? valuesRef.current.akselerometer ?? 0;
-    setSimWord(pickSimulatedWord(base, simSaltRef.current));
-  }, []);
+  if (onboarded === null) {
+    return (
+      <View style={styles.root}>
+        <StatusBar style="light" />
+      </View>
+    );
+  }
 
-  const scoreColor = anomaly.score >= SPIKE_THRESHOLD ? '#f472b6' : anomaly.score >= 35 ? '#38bdf8' : '#22d3ee';
+  if (!onboarded) {
+    return (
+      <View style={styles.root}>
+        <StatusBar style="light" />
+        <OnboardingScreen onDone={finishOnboarding} />
+      </View>
+    );
+  }
 
   return (
     <View style={styles.root}>
       <StatusBar style="light" />
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.brand}>SCORPIO BOYZ NEX</Text>
-        <Text style={styles.title}>NEXSENSE</Text>
-        <Text style={styles.subtitle}>Ghost Hunt Lab — detektor anomali multi-sensor</Text>
-        <Text style={styles.honest}>
-          Aplikasi ini mengukur perubahan sensor HP terhadap baseline ruangan. Skor tinggi berarti
-          lingkungan berubah, bukan bukti keberadaan jin atau hantu.
-        </Text>
-
-        <View style={[styles.scoreCard, { borderColor: scoreColor }]}>
-          <Text style={styles.scoreLabel}>SKOR ANOMALI</Text>
-          <Text style={[styles.scoreValue, { color: scoreColor }]}>{baseline ? anomaly.score : '—'}</Text>
-          <Text style={styles.scoreHint}>
-            {baseline
-              ? anomaly.dominant
-                ? `Deviasi terbesar: ${SENSOR_LABEL[anomaly.dominant]}`
-                : 'Menunggu data sensor…'
-              : 'Kalibrasi baseline dulu (HP diam 30 detik)'}
-          </Text>
-          {calibrating ? (
-            <View style={styles.progressTrack}>
-              <View style={[styles.progressFill, { width: `${Math.round(calibProgress * 100)}%` }]} />
-            </View>
-          ) : null}
-          <Pressable
-            style={[styles.button, calibrating && styles.buttonDisabled]}
-            onPress={startCalibration}
-            disabled={calibrating}
-            accessibilityRole="button"
-          >
-            <Text style={styles.buttonText}>
-              {calibrating
-                ? `Mengkalibrasi… ${Math.ceil(CALIBRATION_SECONDS * (1 - calibProgress))} dtk`
-                : baseline
-                  ? 'Kalibrasi ulang baseline'
-                  : 'Kalibrasi baseline 30 detik'}
-            </Text>
-          </Pressable>
-          <Pressable style={styles.buttonSecondary} onPress={toggleSession} accessibilityRole="button">
-            <Text style={styles.buttonText}>{sessionActive ? 'Akhiri & simpan sesi' : 'Mulai sesi investigasi'}</Text>
-          </Pressable>
-        </View>
-
-        {notice ? <Text style={styles.notice}>{notice}</Text> : null}
-
-        <Text style={styles.sectionTitle}>Sensor langsung</Text>
-        {ALL_SENSORS.map((key) => (
-          <View key={key} style={styles.sensorRow}>
-            <Text style={styles.sensorName}>{SENSOR_LABEL[key]}</Text>
-            <Text style={styles.sensorValue}>
-              {available[key] === false
-                ? key === 'cahaya' && Platform.OS !== 'android'
-                  ? 'tidak tersedia (Android saja)'
-                  : 'tidak tersedia di HP ini'
-                : formatValue(key, values[key])}
-            </Text>
-          </View>
-        ))}
-
-        <Text style={styles.sectionTitle}>Jelaskan Ini</Text>
-        <View style={styles.card}>
-          {baseline && anomaly.dominant ? (
-            <>
-              <Text style={styles.cardTitle}>
-                {SENSOR_LABEL[anomaly.dominant]} menyimpang paling jauh dari baseline. Penyebab biasa
-                paling mungkin:
-              </Text>
-              {EXPLANATIONS[anomaly.dominant].map((line) => (
-                <Text key={line} style={styles.bullet}>• {line}</Text>
-              ))}
-            </>
-          ) : (
-            <Text style={styles.bullet}>
-              Setelah kalibrasi, panel ini menjelaskan penyebab biasa paling mungkin dari sensor yang
-              melonjak — elektronik, gerakan HP, tekanan udara, atau cahaya berubah.
-            </Text>
-          )}
-        </View>
-
-        <Text style={styles.sectionTitle}>Timeline lonjakan</Text>
-        <View style={styles.card}>
-          {spikes.length === 0 ? (
-            <Text style={styles.bullet}>Belum ada lonjakan di atas skor {SPIKE_THRESHOLD}.</Text>
-          ) : (
-            spikes.map((spike) => (
-              <Text key={spike.at} style={styles.bullet}>
-                {new Date(spike.at).toLocaleTimeString('id-ID')} — skor {spike.score}
-                {spike.dominant ? ` (${SENSOR_LABEL[spike.dominant]})` : ''}
-              </Text>
-            ))
-          )}
-        </View>
-
-        <Text style={styles.sectionTitle}>Mode simulasi bank kata</Text>
-        <View style={styles.card}>
-          <Text style={styles.simLabel}>
-            Simulasi hiburan — kata dipilih dari bank kata berdasarkan perubahan sensor, bukan
-            komunikasi roh.
-          </Text>
-          {simWord ? <Text style={styles.simWord}>“{simWord}”</Text> : null}
-          <Pressable style={styles.button} onPress={askSimulatedWord} accessibilityRole="button">
-            <Text style={styles.buttonText}>Ambil kata simulasi</Text>
-          </Pressable>
-        </View>
-
-        <Text style={styles.sectionTitle}>Jurnal sesi lokal</Text>
-        <View style={styles.card}>
-          {sessions.length === 0 ? (
-            <Text style={styles.bullet}>Belum ada sesi tersimpan. Data sesi hanya ada di HP ini.</Text>
-          ) : (
-            sessions.map((session) => (
-              <View key={session.id} style={styles.sessionRow}>
-                <Text style={styles.bullet}>
-                  {new Date(session.startedAt).toLocaleString('id-ID')} — puncak {session.peakScore},{' '}
-                  {session.spikes.length} lonjakan
-                </Text>
-                <Pressable onPress={() => exportCsv(session)} accessibilityRole="button">
-                  <Text style={styles.exportLink}>Ekspor CSV</Text>
-                </Pressable>
-              </View>
-            ))
-          )}
-        </View>
-
-        <Text style={styles.footer}>
-          Silent. Loyal. Next. — Scorpio Boyz Nex{reduceMotion ? ' · gerak dikurangi aktif' : ''}
-        </Text>
-      </ScrollView>
+      <View style={styles.body}>
+        {showAbout ? (
+          <AboutScreen onClose={() => setShowAbout(false)} />
+        ) : tab === 'lab' ? (
+          <LabScreen
+            values={values}
+            available={available}
+            baseline={baseline}
+            anomaly={anomaly}
+            calibrating={calibrating}
+            calibProgress={calibProgress}
+            calibrationSeconds={CALIBRATION_SECONDS}
+            spikeThreshold={SPIKE_THRESHOLD}
+            spikes={spikes}
+            sessionActive={sessionActive}
+            notice={notice}
+            reduceMotion={reduceMotion}
+            onCalibrate={startCalibration}
+            onToggleSession={toggleSession}
+            onOpenAbout={() => setShowAbout(true)}
+          />
+        ) : tab === 'kamera' ? (
+          <CameraScreen onMotionEvent={onMotionEvent} />
+        ) : tab === 'evp' ? (
+          <EvpScreen />
+        ) : tab === 'jurnal' ? (
+          <JournalScreen sessions={sessions} />
+        ) : (
+          <SimulationScreen
+            sensorValue={values.magnetometer ?? values.akselerometer ?? 0}
+          />
+        )}
+      </View>
+      <View style={styles.tabBar}>
+        {TABS.map((t) => {
+          const active = tab === t.key && !showAbout;
+          return (
+            <Pressable
+              key={t.key}
+              style={styles.tabItem}
+              onPress={() => {
+                setShowAbout(false);
+                setTab(t.key);
+              }}
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
+            >
+              <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>{t.label}</Text>
+              {t.key === 'lab' && sessionActive ? <View style={styles.sessionDot} /> : null}
+            </Pressable>
+          );
+        })}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#020617' },
-  content: { padding: 20, paddingTop: 56, paddingBottom: 40 },
-  brand: { color: '#38bdf8', fontSize: 12, letterSpacing: 3, fontWeight: '700' },
-  title: { color: '#e0f2fe', fontSize: 40, fontWeight: '900', letterSpacing: 2, marginTop: 4 },
-  subtitle: { color: '#7dd3fc', fontSize: 15, marginTop: 2 },
-  honest: { color: '#94a3b8', fontSize: 13, lineHeight: 19, marginTop: 12 },
-  scoreCard: {
-    marginTop: 20,
-    borderWidth: 1.5,
-    borderRadius: 20,
-    padding: 20,
-    backgroundColor: '#04122b',
-    alignItems: 'center',
-  },
-  scoreLabel: { color: '#7dd3fc', letterSpacing: 3, fontSize: 12, fontWeight: '700' },
-  scoreValue: { fontSize: 84, fontWeight: '900', lineHeight: 96 },
-  scoreHint: { color: '#cbd5e1', fontSize: 14, textAlign: 'center' },
-  progressTrack: {
-    width: '100%',
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#0f2a4a',
-    marginTop: 16,
-    overflow: 'hidden',
-  },
-  progressFill: { height: '100%', backgroundColor: '#38bdf8' },
-  button: {
-    marginTop: 16,
-    backgroundColor: '#0284c7',
-    borderRadius: 999,
-    paddingVertical: 12,
-    paddingHorizontal: 22,
-    alignSelf: 'stretch',
-    alignItems: 'center',
-  },
-  buttonSecondary: {
-    marginTop: 10,
-    borderColor: '#38bdf8',
-    borderWidth: 1,
-    borderRadius: 999,
-    paddingVertical: 12,
-    paddingHorizontal: 22,
-    alignSelf: 'stretch',
-    alignItems: 'center',
-  },
-  buttonDisabled: { opacity: 0.5 },
-  buttonText: { color: '#f0f9ff', fontWeight: '700', fontSize: 15 },
-  notice: { color: '#a5f3fc', fontSize: 13, lineHeight: 19, marginTop: 14 },
-  sectionTitle: { color: '#e0f2fe', fontSize: 18, fontWeight: '800', marginTop: 26, marginBottom: 10 },
-  sensorRow: {
+  root: { flex: 1, backgroundColor: COLORS.bg },
+  body: { flex: 1 },
+  tabBar: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 10,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#123a63',
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+    backgroundColor: '#030b1e',
+    paddingBottom: 10,
+    paddingTop: 8,
   },
-  sensorName: { color: '#cbd5e1', fontSize: 15 },
-  sensorValue: { color: '#38bdf8', fontSize: 15, fontWeight: '700' },
-  card: { backgroundColor: '#04122b', borderRadius: 16, padding: 16, borderWidth: 1, borderColor: '#123a63' },
-  cardTitle: { color: '#e0f2fe', fontSize: 14, lineHeight: 20, marginBottom: 8 },
-  bullet: { color: '#cbd5e1', fontSize: 14, lineHeight: 21, marginTop: 4 },
-  simLabel: { color: '#fbbf24', fontSize: 13, lineHeight: 19 },
-  simWord: { color: '#e0f2fe', fontSize: 34, fontWeight: '800', textAlign: 'center', marginTop: 14 },
-  sessionRow: { marginTop: 8 },
-  exportLink: { color: '#38bdf8', fontWeight: '700', marginTop: 2 },
-  footer: { color: '#475569', fontSize: 12, textAlign: 'center', marginTop: 32 },
+  tabItem: { flex: 1, alignItems: 'center', paddingVertical: 6 },
+  tabLabel: { color: COLORS.muted, fontSize: 13, fontWeight: '700' },
+  tabLabelActive: { color: COLORS.cyan },
+  sessionDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: COLORS.pink,
+    marginTop: 3,
+  },
 });
