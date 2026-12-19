@@ -8,9 +8,10 @@ import AboutScreen from './src/screens/AboutScreen';
 import CameraScreen from './src/screens/CameraScreen';
 import EvpScreen from './src/screens/EvpScreen';
 import JournalScreen from './src/screens/JournalScreen';
-import LabScreen, { ALL_SENSORS, Availability, SensorValues } from './src/screens/LabScreen';
+import GuideScreen from './src/screens/GuideScreen';
+import LabScreen, { ALL_SENSORS, Availability, SensorHistory, SensorValues } from './src/screens/LabScreen';
 import OnboardingScreen from './src/screens/OnboardingScreen';
-import SimulationScreen from './src/screens/SimulationScreen';
+import SpiritBoxScreen from './src/screens/SpiritBoxScreen';
 import {
   ONBOARDING_KEY,
   SessionRecord,
@@ -24,14 +25,15 @@ const CALIBRATION_SECONDS = 30;
 const SPIKE_THRESHOLD = 60;
 const SPIKE_COOLDOWN_MS = 5000;
 
-type TabKey = 'lab' | 'kamera' | 'evp' | 'jurnal' | 'simulasi';
+type TabKey = 'lab' | 'kamera' | 'evp' | 'spirit' | 'kasus' | 'panduan';
 
 const TABS: { key: TabKey; label: string }[] = [
   { key: 'lab', label: 'Lab' },
   { key: 'kamera', label: 'Kamera' },
   { key: 'evp', label: 'EVP' },
-  { key: 'jurnal', label: 'Jurnal' },
-  { key: 'simulasi', label: 'Simulasi' },
+  { key: 'spirit', label: 'Spirit' },
+  { key: 'kasus', label: 'Kasus' },
+  { key: 'panduan', label: 'Panduan' },
 ];
 
 function magnitude(x: number, y: number, z: number): number {
@@ -41,6 +43,7 @@ function magnitude(x: number, y: number, z: number): number {
 export default function App(): React.JSX.Element {
   const [tab, setTab] = useState<TabKey>('lab');
   const [showAbout, setShowAbout] = useState(false);
+  const [history, setHistory] = useState<SensorHistory>({});
   const [onboarded, setOnboarded] = useState<boolean | null>(null);
 
   const [values, setValues] = useState<SensorValues>({});
@@ -141,6 +144,23 @@ export default function App(): React.JSX.Element {
     [values, baseline],
   );
 
+  // Riwayat grafik live per sensor (cuplikan 500ms, 48 titik).
+  useEffect(() => {
+    const id = setInterval(() => {
+      setHistory((prev) => {
+        const next: SensorHistory = { ...prev };
+        ALL_SENSORS.forEach((key) => {
+          const v = valuesRef.current[key];
+          if (v !== undefined && Number.isFinite(v)) {
+            next[key] = [...(prev[key] ?? []), v].slice(-48);
+          }
+        });
+        return next;
+      });
+    }, 500);
+    return () => clearInterval(id);
+  }, []);
+
   const recordEvent = useCallback((event: SpikeEvent): void => {
     setSpikes((prev) => [event, ...prev].slice(0, 50));
     sessionRef.current?.spikes.push(event);
@@ -227,7 +247,7 @@ export default function App(): React.JSX.Element {
     };
     const next = await saveSession(record);
     setSessions(next);
-    setNotice(`Sesi tersimpan lokal. Skor puncak ${record.peakScore}, ${record.spikes.length} kejadian. Lihat tab Jurnal.`);
+    setNotice(`Sesi tersimpan lokal. Skor puncak ${record.peakScore}, ${record.spikes.length} kejadian. Lihat tab Kasus.`);
   }, [sessionActive]);
 
   const onMotionEvent = useCallback(
@@ -268,6 +288,7 @@ export default function App(): React.JSX.Element {
         ) : tab === 'lab' ? (
           <LabScreen
             values={values}
+            history={history}
             available={available}
             baseline={baseline}
             anomaly={anomaly}
@@ -282,17 +303,22 @@ export default function App(): React.JSX.Element {
             onCalibrate={startCalibration}
             onToggleSession={toggleSession}
             onOpenAbout={() => setShowAbout(true)}
+            onOpenGuide={() => setTab('panduan')}
           />
         ) : tab === 'kamera' ? (
           <CameraScreen onMotionEvent={onMotionEvent} active={tab === 'kamera' && !showAbout} />
         ) : tab === 'evp' ? (
           <EvpScreen />
-        ) : tab === 'jurnal' ? (
-          <JournalScreen sessions={sessions} onDataWiped={() => setSessions([])} />
-        ) : (
-          <SimulationScreen
-            sensorValue={values.magnetometer ?? values.akselerometer ?? 0}
+        ) : tab === 'spirit' ? (
+          <SpiritBoxScreen values={values} anomaly={anomaly} hasBaseline={baseline !== null} />
+        ) : tab === 'kasus' ? (
+          <JournalScreen
+            sessions={sessions}
+            onDataWiped={() => setSessions([])}
+            onSessionsChanged={setSessions}
           />
+        ) : (
+          <GuideScreen onClose={() => setTab('lab')} />
         )}
       </View>
       <View style={styles.tabBar}>

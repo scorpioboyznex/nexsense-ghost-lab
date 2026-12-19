@@ -18,6 +18,10 @@ export interface SessionRecord {
   spikes: SpikeEvent[];
   /** Cuplikan skor tiap beberapa detik selama sesi, untuk CSV. */
   samples: { at: string; score: number; dominant: SensorKey | null }[];
+  /** Berkas kasus (v0.3.0): judul, lokasi teks bebas, catatan investigator. */
+  title?: string;
+  location?: string;
+  notes?: string;
 }
 
 export const SESSIONS_KEY = 'nexsense.sessions.v1';
@@ -80,12 +84,25 @@ export function sessionSummary(session: SessionRecord): string {
   const sensor = session.spikes.length - gerakan;
   return [
     'NEXSENSE — Ghost Hunt Lab (Scorpio Boyz Nex)',
+    `Berkas kasus: ${session.title || 'Tanpa judul'}`,
+    ...(session.location ? [`Lokasi: ${session.location}`] : []),
     `Sesi: ${start.toLocaleString('id-ID')}`,
     `Durasi: ${menit} menit ${detik} detik`,
     `Skor anomali puncak: ${session.peakScore}/100`,
     `Lonjakan sensor: ${sensor} · Kejadian gerakan kamera: ${gerakan}`,
+    ...(session.notes ? [`Catatan investigator: ${session.notes}`] : []),
     'Catatan: skor mengukur perubahan sensor terhadap baseline ruangan, bukan bukti keberadaan jin/hantu.',
   ].join('\n');
+}
+
+export async function updateSessionMeta(
+  id: string,
+  meta: { title?: string; location?: string; notes?: string },
+): Promise<SessionRecord[]> {
+  const existing = await loadSessions();
+  const next = existing.map((s) => (s.id === id ? { ...s, ...meta } : s));
+  await AsyncStorage.setItem(KEY, JSON.stringify(next));
+  return next;
 }
 
 export async function clearSessions(): Promise<void> {

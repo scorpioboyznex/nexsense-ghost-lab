@@ -94,3 +94,56 @@ export function compareGrids(prev: number[], next: number[]): MotionResult {
   const score = Math.round(100 * (1 - Math.exp(-avgDiff / 12)));
   return { score, hottestCell: hottest, brightness: n > 0 ? bright / n : 0 };
 }
+
+export interface MotionCluster {
+  /** Kotak pembatas area gerakan dalam fraksi 0..1 dari frame. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Pusat massa gerakan, fraksi 0..1. */
+  cx: number;
+  cy: number;
+  /** Jumlah sel aktif di atas ambang. */
+  cells: number;
+}
+
+/**
+ * Kelompokkan sel grid yang berubah signifikan menjadi satu kotak pelacak
+ * untuk overlay SLS kamera. Ini kotak area perubahan gambar — figur garis
+ * yang digambar di atasnya adalah visualisasi, bukan deteksi tubuh asli.
+ */
+export function motionCluster(prev: number[], next: number[], threshold = 18): MotionCluster | null {
+  let minX = GRID_W;
+  let maxX = -1;
+  let minY = GRID_H;
+  let maxY = -1;
+  let cells = 0;
+  let sumX = 0;
+  let sumY = 0;
+  let sumW = 0;
+  for (let i = 0; i < Math.min(prev.length, next.length); i++) {
+    const diff = Math.abs((next[i] ?? 0) - (prev[i] ?? 0));
+    if (diff < threshold) continue;
+    const gx = i % GRID_W;
+    const gy = Math.floor(i / GRID_W);
+    cells += 1;
+    minX = Math.min(minX, gx);
+    maxX = Math.max(maxX, gx);
+    minY = Math.min(minY, gy);
+    maxY = Math.max(maxY, gy);
+    sumX += (gx + 0.5) * diff;
+    sumY += (gy + 0.5) * diff;
+    sumW += diff;
+  }
+  if (cells === 0 || sumW === 0) return null;
+  return {
+    x: minX / GRID_W,
+    y: minY / GRID_H,
+    w: (maxX - minX + 1) / GRID_W,
+    h: (maxY - minY + 1) / GRID_H,
+    cx: sumX / sumW / GRID_W,
+    cy: sumY / sumW / GRID_H,
+    cells,
+  };
+}

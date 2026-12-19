@@ -3,7 +3,8 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { GRID_H, GRID_W, compareGrids, luminanceGridFromJpegBase64 } from '../motion';
+import Svg, { Circle, Line } from 'react-native-svg';
+import { MotionCluster, compareGrids, luminanceGridFromJpegBase64, motionCluster } from '../motion';
 import { COLORS, ui } from '../theme';
 
 // Interval awal deteksi gerakan. Adaptif: bila satu frame (foto + decode
@@ -25,11 +26,13 @@ export default function CameraScreen({ onMotionEvent, active = true }: Props): R
   const [permission, requestPermission] = useCameraPermissions();
   const [micPermission, requestMicPermission] = useMicrophonePermissions();
   const [torch, setTorch] = useState(false);
-  const [night, setNight] = useState(true);
+  const [filter, setFilter] = useState<'normal' | 'night' | 'red' | 'thermal'>('night');
+  const [cluster, setCluster] = useState<MotionCluster | null>(null);
+  const [evidence, setEvidence] = useState<string[]>([]);
   const [motionOn, setMotionOn] = useState(false);
   const [motionScore, setMotionScore] = useState<number | null>(null);
   const [brightness, setBrightness] = useState<number | null>(null);
-  const [hottest, setHottest] = useState<number | null>(null);
+
   const [recording, setRecording] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [intervalMs, setIntervalMs] = useState(MOTION_INTERVAL_MS);
@@ -86,7 +89,9 @@ export default function CameraScreen({ onMotionEvent, active = true }: Props): R
                 const result = compareGrids(prevGridRef.current, grid);
                 setMotionScore(result.score);
                 setBrightness(Math.round(result.brightness));
-                setHottest(result.score >= MOTION_THRESHOLD ? result.hottestCell : null);
+                setCluster(
+                  result.score >= 12 ? motionCluster(prevGridRef.current, grid) : null,
+                );
                 const now = Date.now();
                 if (
                   result.score >= MOTION_THRESHOLD &&
@@ -129,6 +134,30 @@ export default function CameraScreen({ onMotionEvent, active = true }: Props): R
       prevGridRef.current = null;
     };
   }, [motionOn, active, appActive]);
+
+  const takeEvidencePhoto = useCallback(async (): Promise<void> => {
+    if (!cameraRef.current || busyRef.current) return;
+    busyRef.current = true;
+    try {
+      const photo = await cameraRef.current.takePictureAsync({ quality: 0.8, shutterSound: false });
+      if (photo?.uri) {
+        const dir = `${FileSystem.documentDirectory}bukti/`;
+        await FileSystem.makeDirectoryAsync(dir, { intermediates: true }).catch(() => undefined);
+        const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+        const dest = `${dir}bukti-${stamp}.jpg`;
+        await FileSystem.copyAsync({ from: photo.uri, to: dest });
+        setEvidence((prev) => [dest, ...prev].slice(0, 20));
+        setNotice(`Foto bukti tersimpan ${new Date().toLocaleString('id-ID')} (cap waktu di nama file).`);
+        if (await Sharing.isAvailableAsync()) {
+          await Sharing.shareAsync(dest, { mimeType: 'image/jpeg' });
+        }
+      }
+    } catch {
+      setNotice('Foto bukti gagal diambil di perangkat ini.');
+    } finally {
+      busyRef.current = false;
+    }
+  }, []);
 
   const toggleRecording = useCallback(async (): Promise<void> => {
     if (!cameraRef.current) return;
@@ -201,16 +230,21 @@ export default function CameraScreen({ onMotionEvent, active = true }: Props): R
     );
   }
 
-  const hotX = hottest !== null ? hottest % GRID_W : null;
-  const hotY = hottest !== null ? Math.floor(hottest / GRID_W) : null;
+  const FILTERS: { key: typeof filter; label: string; tint: string | null; note: string }[] = [
+    { key: 'normal', label: 'Normal', tint: null, note: 'Pratinjau apa adanya.' },
+    { key: 'night', label: 'Night Vision', tint: 'rgba(20, 220, 90, 0.30)', note: 'Filter hijau gaya night vision — filter visual, bukan inframerah asli.' },
+    { key: 'red', label: 'Red Light', tint: 'rgba(220, 30, 30, 0.32)', note: 'Cahaya merah menjaga adaptasi mata gelap, seperti senter merah investigator.' },
+    { key: 'thermal', label: 'Thermal-style', tint: 'rgba(255, 110, 0, 0.30)', note: 'Filter visual oranye — BUKAN thermal asli, HP tidak punya sensor panas.' },
+  ];
+  const activeFilter = FILTERS.find((f) => f.key === filter) ?? FILTERS[1]!;
 
   return (
     <ScrollView style={ui.screen} contentContainerStyle={ui.content}>
-      <Text style={ui.title}>Kamera Malam</Text>
+      <Text style={ui.title}>Kamera Ghost Detector</Text>
       <Text style={ui.honest}>
-        Deteksi gerakan membandingkan foto berkala tiap ~{(intervalMs / 1000).toFixed(1).replace('.', ',')} detik (interval adaptif mengikuti kecepatan HP, grid kecerahan kasar). Skor naik
-        berarti gambar berubah — orang lewat, cahaya berubah, atau HP bergeser. Bukan deteksi
-        makhluk.
+        Mode SLS: figur garis digambar di area gambar yang paling berubah antar-frame, seperti
+        kamera SLS di acara ghost hunting. Jujur saja: figur itu visualisasi deteksi gerakan —
+        orang lewat, cahaya berubah, atau HP bergeser semuanya menggambar figur. Bukan bukti hantu.
       </Text>
 
       <View style={styles.previewWrap}>
@@ -221,29 +255,61 @@ export default function CameraScreen({ onMotionEvent, active = true }: Props): R
           enableTorch={torch}
           mode={recording ? 'video' : 'picture'}
         />
-        {night ? <View pointerEvents="none" style={styles.nightOverlay} /> : null}
-        {hotX !== null && hotY !== null ? (
+        {activeFilter.tint ? (
+          <View pointerEvents="none" style={[styles.tintOverlay, { backgroundColor: activeFilter.tint }]} />
+        ) : null}
+        {cluster && motionOn ? (
           <View
             pointerEvents="none"
             style={[
-              styles.hotCell,
+              styles.clusterBox,
               {
-                left: `${(hotX / GRID_W) * 100}%`,
-                top: `${(hotY / GRID_H) * 100}%`,
-                width: `${100 / GRID_W}%`,
-                height: `${100 / GRID_H}%`,
+                left: `${cluster.x * 100}%`,
+                top: `${cluster.y * 100}%`,
+                width: `${Math.max(cluster.w, 0.18) * 100}%`,
+                height: `${Math.max(cluster.h, 0.3) * 100}%`,
               },
             ]}
-          />
+          >
+            <Svg width="100%" height="100%" viewBox="0 0 100 160" preserveAspectRatio="none">
+              {/* Figur garis SLS: kepala, badan, lengan, kaki */}
+              <Circle cx={50} cy={18} r={13} stroke="#4ade80" strokeWidth={4} fill="none" />
+              <Line x1={50} y1={31} x2={50} y2={88} stroke="#4ade80" strokeWidth={4} />
+              <Line x1={50} y1={48} x2={16} y2={78} stroke="#4ade80" strokeWidth={4} />
+              <Line x1={50} y1={48} x2={84} y2={78} stroke="#4ade80" strokeWidth={4} />
+              <Line x1={50} y1={88} x2={24} y2={148} stroke="#4ade80" strokeWidth={4} />
+              <Line x1={50} y1={88} x2={76} y2={148} stroke="#4ade80" strokeWidth={4} />
+            </Svg>
+            <Text style={styles.clusterLabel}>
+              GERAKAN {motionScore ?? '…'} · {cluster.cells} sel
+            </Text>
+          </View>
         ) : null}
         <View pointerEvents="none" style={styles.overlayBar}>
           <Text style={styles.overlayText}>
-            Gerakan: {motionOn ? (motionScore ?? '…') : 'mati'}
-            {brightness !== null && motionOn ? ` · Kecerahan: ${brightness}/255` : ''}
+            {activeFilter.label} · Gerakan: {motionOn ? (motionScore ?? '…') : 'mati'}
+            {brightness !== null && motionOn ? ` · Terang: ${brightness}/255` : ''}
             {recording ? ' · ● REC' : ''}
+          </Text>
+          <Text style={styles.overlaySmall}>
+            Figur dari deteksi gerakan antar-frame, bukan bukti hantu.
           </Text>
         </View>
       </View>
+
+      <View style={styles.chipRow}>
+        {FILTERS.map((f) => (
+          <Pressable
+            key={f.key}
+            style={[styles.chip, filter === f.key && styles.chipActive]}
+            onPress={() => setFilter(f.key)}
+            accessibilityRole="button"
+          >
+            <Text style={[styles.chipText, filter === f.key && styles.chipTextActive]}>{f.label}</Text>
+          </Pressable>
+        ))}
+      </View>
+      <Text style={ui.honest}>{activeFilter.note}</Text>
 
       <Pressable
         style={motionOn ? ui.buttonDanger : ui.button}
@@ -251,14 +317,14 @@ export default function CameraScreen({ onMotionEvent, active = true }: Props): R
         accessibilityRole="button"
       >
         <Text style={ui.buttonText}>
-          {motionOn ? 'Matikan deteksi gerakan' : 'Nyalakan deteksi gerakan'}
+          {motionOn ? 'Matikan SLS deteksi gerakan' : 'Nyalakan SLS deteksi gerakan'}
         </Text>
       </Pressable>
       <Pressable style={ui.buttonSecondary} onPress={() => setTorch((v) => !v)} accessibilityRole="button">
         <Text style={ui.buttonText}>Senter: {torch ? 'nyala' : 'mati'}</Text>
       </Pressable>
-      <Pressable style={ui.buttonSecondary} onPress={() => setNight((v) => !v)} accessibilityRole="button">
-        <Text style={ui.buttonText}>Mode malam (tint biru): {night ? 'nyala' : 'mati'}</Text>
+      <Pressable style={ui.buttonSecondary} onPress={takeEvidencePhoto} accessibilityRole="button">
+        <Text style={ui.buttonText}>Foto bukti (cap waktu)</Text>
       </Pressable>
       <Pressable
         style={recording ? ui.buttonDanger : ui.buttonSecondary}
@@ -269,22 +335,26 @@ export default function CameraScreen({ onMotionEvent, active = true }: Props): R
       </Pressable>
 
       {notice ? <Text style={ui.notice}>{notice}</Text> : null}
+      {evidence.length > 0 ? (
+        <Text style={ui.honest}>{evidence.length} foto bukti tersimpan lokal sesi ini.</Text>
+      ) : null}
 
-      <Text style={ui.sectionTitle}>Kejujuran fitur ini</Text>
+      <Text style={ui.sectionTitle}>Cara membaca layar ini</Text>
       <View style={ui.card}>
         <Text style={ui.bullet}>
-          • Mode malam adalah tint biru di atas pratinjau plus senter — HP tidak punya penglihatan
-          inframerah, jadi gelap total tetap gelap.
+          • Skor gerakan 0–100 dari selisih kecerahan antar foto berkala (~{(intervalMs / 1000).toFixed(1).replace('.', ',')} detik,
+          adaptif). Di bawah 12 dianggap tenang, 35+ dicatat ke timeline sesi.
         </Text>
         <Text style={ui.bullet}>
-          • Kotak merah menandai area gambar yang paling berubah, bukan posisi makhluk.
+          • Kotak + figur menandai area gambar yang paling berubah. Letakkan HP diam di tripod/meja
+          agar figur hanya muncul dari gerakan di ruangan, bukan HP bergeser.
         </Text>
         <Text style={ui.bullet}>
-          • Video direkam apa adanya tanpa overlay grafik sensor — overlay butuh pemrosesan video
-          native yang belum ada di versi ini.
+          • Filter Night Vision / Red Light / Thermal-style adalah tint visual. Gelap total tetap
+          gelap tanpa senter — HP tidak punya inframerah/thermal.
         </Text>
         <Text style={ui.bullet}>
-          • Kejadian gerakan signifikan dicatat ke timeline sesi di tab Lab.
+          • Video direkam apa adanya tanpa overlay figur — overlay butuh pemrosesan video native.
         </Text>
       </View>
     </ScrollView>
@@ -302,28 +372,29 @@ const styles = StyleSheet.create({
     backgroundColor: '#000',
   },
   preview: { flex: 1 },
-  nightOverlay: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: 'rgba(2, 60, 140, 0.28)',
-  },
-  hotCell: {
+  tintOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+  clusterBox: {
     position: 'absolute',
     borderWidth: 2,
-    borderColor: COLORS.pink,
-    backgroundColor: 'rgba(244, 114, 182, 0.18)',
+    borderColor: '#4ade80',
+    backgroundColor: 'rgba(74, 222, 128, 0.08)',
+  },
+  clusterLabel: {
+    position: 'absolute', top: -22, left: 0, color: '#4ade80',
+    fontSize: 11, fontWeight: '900', letterSpacing: 1,
   },
   overlayBar: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: 'rgba(2, 6, 23, 0.72)',
-    paddingVertical: 8,
-    paddingHorizontal: 12,
+    position: 'absolute', left: 0, right: 0, bottom: 0,
+    backgroundColor: 'rgba(2, 6, 23, 0.72)', paddingVertical: 8, paddingHorizontal: 12,
   },
   overlayText: { color: COLORS.text, fontSize: 13, fontWeight: '700' },
+  overlaySmall: { color: COLORS.muted, fontSize: 11, marginTop: 2 },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14 },
+  chip: {
+    borderWidth: 1, borderColor: COLORS.border, borderRadius: 999,
+    paddingVertical: 8, paddingHorizontal: 14,
+  },
+  chipActive: { backgroundColor: '#0284c7', borderColor: COLORS.cyan },
+  chipText: { color: COLORS.muted, fontWeight: '700', fontSize: 13 },
+  chipTextActive: { color: '#f0f9ff' },
 });

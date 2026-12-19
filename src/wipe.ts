@@ -18,7 +18,7 @@ export async function wipeAllData(): Promise<void> {
   const base = FileSystem.documentDirectory;
   if (!base) return;
 
-  for (const dir of ['evp/', 'video/']) {
+  for (const dir of ['evp/', 'video/', 'bukti/']) {
     await FileSystem.deleteAsync(`${base}${dir}`, { idempotent: true }).catch(() => undefined);
   }
 

@@ -1,15 +1,17 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import React, { useCallback, useState } from 'react';
-import { Alert, Pressable, ScrollView, Share, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import DeleteAllDataButton from '../components/DeleteAllDataButton';
-import { SessionRecord, sessionSummary, sessionToCsv } from '../storage';
-import { ui } from '../theme';
+import { SessionRecord, sessionSummary, sessionToCsv, updateSessionMeta } from '../storage';
+import { COLORS, ui } from '../theme';
 
 interface Props {
   sessions: SessionRecord[];
   /** Dipanggil setelah semua data dihapus, agar state sesi dikosongkan. */
   onDataWiped: () => void;
+  /** Dipanggil setelah metadata berkas kasus diperbarui. */
+  onSessionsChanged: (sessions: SessionRecord[]) => void;
 }
 
 /** Peringatan sebelum data sesi meninggalkan HP (audit Benteng). */
@@ -27,8 +29,27 @@ function confirmExport(kind: string): Promise<boolean> {
   });
 }
 
-export default function JournalScreen({ sessions, onDataWiped }: Props): React.JSX.Element {
+export default function JournalScreen({ sessions, onDataWiped, onSessionsChanged }: Props): React.JSX.Element {
   const [notice, setNotice] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draft, setDraft] = useState({ title: '', location: '', notes: '' });
+
+  const startEdit = useCallback((session: SessionRecord): void => {
+    setEditingId(session.id);
+    setDraft({
+      title: session.title ?? '',
+      location: session.location ?? '',
+      notes: session.notes ?? '',
+    });
+  }, []);
+
+  const saveEdit = useCallback(async (): Promise<void> => {
+    if (!editingId) return;
+    const next = await updateSessionMeta(editingId, draft);
+    onSessionsChanged(next);
+    setEditingId(null);
+    setNotice('Berkas kasus diperbarui.');
+  }, [editingId, draft, onSessionsChanged]);
 
   const exportCsv = useCallback(async (session: SessionRecord): Promise<void> => {
     if (!(await confirmExport('CSV sesi'))) return;
@@ -56,10 +77,10 @@ export default function JournalScreen({ sessions, onDataWiped }: Props): React.J
 
   return (
     <ScrollView style={ui.screen} contentContainerStyle={ui.content}>
-      <Text style={ui.title}>Jurnal Sesi</Text>
+      <Text style={ui.title}>Berkas Kasus</Text>
       <Text style={ui.honest}>
-        Semua sesi tersimpan lokal di HP ini, tidak dikirim ke server mana pun. Ekspor CSV berisi
-        cuplikan skor, lonjakan sensor, dan kejadian gerakan kamera dengan cap waktu.
+        Setiap sesi investigasi menjadi berkas kasus: beri judul, lokasi, dan catatan. Semua
+        tersimpan lokal di HP ini, tidak dikirim ke server mana pun.
       </Text>
 
       {notice ? <Text style={ui.notice}>{notice}</Text> : null}
@@ -77,13 +98,51 @@ export default function JournalScreen({ sessions, onDataWiped }: Props): React.J
           return (
             <View key={session.id} style={[ui.card, { marginTop: 14 }]}>
               <Text style={ui.cardTitle}>
-                {new Date(session.startedAt).toLocaleString('id-ID')}
+                {session.title || 'Berkas tanpa judul'}
               </Text>
+              <Text style={ui.bullet}>
+                {new Date(session.startedAt).toLocaleString('id-ID')}
+                {session.location ? ` · ${session.location}` : ''}
+              </Text>
+              {session.notes ? <Text style={ui.bullet}>Catatan: {session.notes}</Text> : null}
               <Text style={ui.bullet}>Skor anomali puncak: {session.peakScore}/100</Text>
               <Text style={ui.bullet}>
                 Lonjakan sensor: {session.spikes.length - gerakan} · Gerakan kamera: {gerakan}
               </Text>
               <Text style={ui.bullet}>Cuplikan data: {session.samples.length} titik</Text>
+              {editingId === session.id ? (
+                <View>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Judul kasus, mis. Rumah kosong gang 3"
+                    placeholderTextColor={COLORS.faint}
+                    value={draft.title}
+                    onChangeText={(title) => setDraft((d) => ({ ...d, title }))}
+                  />
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Lokasi, mis. Depok, kamar belakang"
+                    placeholderTextColor={COLORS.faint}
+                    value={draft.location}
+                    onChangeText={(location) => setDraft((d) => ({ ...d, location }))}
+                  />
+                  <TextInput
+                    style={[styles.input, { minHeight: 64 }]}
+                    placeholder="Catatan investigator: penyebab biasa, siapa hadir, kejadian"
+                    placeholderTextColor={COLORS.faint}
+                    value={draft.notes}
+                    multiline
+                    onChangeText={(notes) => setDraft((d) => ({ ...d, notes }))}
+                  />
+                  <Pressable style={ui.button} onPress={saveEdit} accessibilityRole="button">
+                    <Text style={ui.buttonText}>Simpan berkas kasus</Text>
+                  </Pressable>
+                </View>
+              ) : (
+                <Pressable onPress={() => startEdit(session)} accessibilityRole="button">
+                  <Text style={ui.link}>Edit judul / lokasi / catatan</Text>
+                </Pressable>
+              )}
               <Pressable onPress={() => shareSummary(session)} accessibilityRole="button">
                 <Text style={ui.link}>Bagikan ringkasan sesi</Text>
               </Pressable>
@@ -106,3 +165,16 @@ export default function JournalScreen({ sessions, onDataWiped }: Props): React.J
     </ScrollView>
   );
 }
+
+
+const styles = StyleSheet.create({
+  input: {
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 12,
+    padding: 12,
+    color: COLORS.text,
+    marginTop: 10,
+    backgroundColor: '#020617',
+  },
+});

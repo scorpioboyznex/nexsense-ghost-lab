@@ -39,7 +39,32 @@ Yang dilakukan aplikasi ini:
 10. Onboarding singkat + halaman **Tentang & Etika** (kejujuran konsep,
     peringatan karbon monoksida, izin properti, privasi data lokal).
 
-Navigasi tab: **Lab · Kamera · EVP · Jurnal · Simulasi**.
+Navigasi tab: **Lab · Kamera · EVP · Spirit · Kasus · Panduan**.
+
+## v0.3.0 — upgrade besar (verdict Dony: v0.2.0 terasa AI slop)
+
+- **Dashboard instrumen**: radar sweep animasi dengan blip dari lonjakan
+  tercatat (jarak = skor, arah = sensor), lampu EMF gaya K2 5 tingkat dari
+  deviasi magnetometer, grafik garis live per sensor, tipografi besar.
+  Reduced-motion: radar diam.
+- **Penjelasan tiap fungsi & angka**: panel per sensor berisi apa yang
+  diukur, satuan, rentang normal, arti angka saat ini, dan penyebab biasa
+  (`src/sensorInfo.ts`); tombol `?` per instrumen + skor; halaman
+  **Panduan** lengkap Bahasa Indonesia (10 bab + kamus sensor).
+- **Kamera Ghost Detector (SLS)**: figur garis + kotak pelacak di area
+  gerakan terbesar dari grid antar-frame (`motionCluster`), filter
+  Night Vision / Red Light / Thermal-style (tint visual berlabel, bukan
+  inframerah/thermal asli), senter, rekam video, foto bukti cap waktu.
+  Label jujur di layar: figur dari deteksi gerakan, bukan bukti hantu.
+- **Spirit Box**: sweep noise radio lokal (`assets/sweep.wav`, sintesis
+  `scripts/make-audio.py`) + bank 500+ kata Indonesia/folklore yang
+  diucapkan via `expo-speech` saat skor anomali melewati 45; pemicu tiap
+  kata ditampilkan. Label hiburan jelas.
+- **REM Pod alarm**: mode jaga, bunyi (`assets/alarm.wav`) + getar saat
+  skor melewati ambang 40/60/80.
+- **Geophone**: grafik getaran akselerometer sensitif untuk permukaan.
+- **Berkas Kasus**: sesi jadi case file dengan judul, lokasi, catatan
+  investigator, ringkasan + ekspor CSV.
 
 Skor tinggi berarti lingkungan atau posisi HP berubah. Itu saja.
 
@@ -99,12 +124,15 @@ npm run typecheck
 App.tsx                  Tab Lab/Kamera/EVP/Jurnal/Simulasi, state sensor & sesi
 src/anomaly.ts           Baseline, formula skor anomali, penjelasan penyebab biasa
 src/motion.ts            Deteksi gerakan antar-frame (grid luminance 16x12)
-src/words.ts             Bank kata simulasi + pemilih kata deterministik
+src/words.ts             Bank 500+ kata Spirit Box + pemilih deterministik
+src/sensorInfo.ts        Penjelasan instrumen: fungsi, satuan, rentang normal
+src/components/Instruments.tsx  Radar sweep, lampu K2, grafik garis live
 src/storage.ts           Jurnal sesi lokal + ekspor CSV + ringkasan sesi
 src/recordings.ts        Metadata rekaman EVP lokal
 src/theme.ts             Warna + gaya bersama (blue glowing cyberpunk)
-src/screens/             LabScreen, CameraScreen, EvpScreen, JournalScreen,
-                         SimulationScreen, AboutScreen, OnboardingScreen
+src/screens/             LabScreen, CameraScreen, EvpScreen, SpiritBoxScreen,
+                         JournalScreen (Berkas Kasus), GuideScreen,
+                         AboutScreen, OnboardingScreen
 assets/                  icon.png, adaptive-icon.png, splash.png
 scripts/make-assets.py   Generator ikon/splash lokal (Pillow)
 ```
