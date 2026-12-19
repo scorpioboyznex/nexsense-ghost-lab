@@ -1,7 +1,21 @@
 # NEXSENSE — Ghost Hunt Lab
 
 Aplikasi investigasi anomali multi-sensor oleh **Scorpio Boyz Nex**.
-Tagline: *Silent. Loyal. Next.* Identitas visual: blue glowing cyberpunk.
+Tagline: *Silent. Loyal. Next.* Identitas visual: **3D blue neon glowing cyberpunk**.
+
+## v0.4.0 — Ghost Cam jadi bintang
+
+- Tab **Ghost Cam** + tombol hero besar **BUKA GHOST CAM** di Lab.
+- Viewfinder full-bleed dengan HUD permanen: reticle tengah, corner brackets,
+  scanline bergerak, status LIVE + jam, skor anomali + EMF µT + gerakan +
+  kecerahan live di overlay, grid perspektif lantai 3D.
+- Figur SLS persisten: siluet stick-figure neon selalu tampil (idle redup
+  bernapas berlabel MEMINDAI…, berpindah + glow hijau menguat saat gerakan
+  terdeteksi). Figur adalah visualisasi deteksi gerakan, bukan bukti hantu.
+- Tampilan 3D neon di seluruh app: gradien midnight→biru, panel kaca
+  bergradien dengan rim light + glow berwarna, radar tilt perspektif,
+  tombol hero timbul miring bercahaya, tab bar neon. Reduced-motion
+  mematikan scanline/pulse.
 
 ## Konsep jujur (penting)
 

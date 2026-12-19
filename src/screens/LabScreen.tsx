@@ -11,9 +11,10 @@ import {
   SensorKey,
 } from '../anomaly';
 import { K2Lights, Radar, RadarBlip, Sparkline } from '../components/Instruments';
+import { HeroButton, NeonPanel, NeonTitle } from '../components/Neon';
 import { SCORE_EXPLAIN, SENSOR_INFO } from '../sensorInfo';
 import type { SpikeEvent } from '../storage';
-import { COLORS, ui } from '../theme';
+import { COLORS, glow, ui } from '../theme';
 
 export type SensorValues = Partial<Record<SensorKey, number>>;
 export type Availability = Partial<Record<SensorKey, boolean>>;
@@ -59,6 +60,8 @@ interface Props {
   onToggleSession: () => void;
   onOpenAbout: () => void;
   onOpenGuide: () => void;
+  onOpenGhostCam: () => void;
+  onOpenSpirit: () => void;
 }
 
 export default function LabScreen(props: Props): React.JSX.Element {
@@ -105,7 +108,7 @@ export default function LabScreen(props: Props): React.JSX.Element {
   return (
     <ScrollView style={ui.screen} contentContainerStyle={ui.content}>
       <Text style={ui.brand}>SCORPIO BOYZ NEX · GHOST HUNT LAB</Text>
-      <Text style={styles.heroTitle}>NEXSENSE</Text>
+      <NeonTitle>NEXSENSE</NeonTitle>
       <Text style={styles.heroSub}>
         Instrumen investigasi anomali. Angka di layar ini sensor asli HP lo — bukan detektor jin,
         bukan bukti hantu.
@@ -119,13 +122,29 @@ export default function LabScreen(props: Props): React.JSX.Element {
         </Pressable>
       </View>
 
+      {/* Bintang utama: Ghost Cam */}
+      <HeroButton
+        label="◉ BUKA GHOST CAM"
+        sub="KAMERA SLS · HUD LIVE · FIGUR GERAKAN"
+        onPress={props.onOpenGhostCam}
+      />
+      <HeroButton
+        label="SPIRIT BOX"
+        sub="SWEEP AUDIO · 575 KATA INDONESIA"
+        onPress={props.onOpenSpirit}
+        colors={['#ff2e88', '#7c4dff', '#1a0b4d']}
+        glowColor={COLORS.pink}
+      />
+
       {/* Radar + skor */}
-      <View style={styles.radarPanel}>
-        <Radar
-          score={baseline ? anomaly.score : null}
-          blips={blips}
-          reduceMotion={props.reduceMotion}
-        />
+      <NeonPanel style={styles.radarPanel}>
+        <View style={styles.radarTilt}>
+          <Radar
+            score={baseline ? anomaly.score : null}
+            blips={blips}
+            reduceMotion={props.reduceMotion}
+          />
+        </View>
         <Text style={styles.radarHint}>
           {baseline
             ? anomaly.dominant
@@ -164,7 +183,7 @@ export default function LabScreen(props: Props): React.JSX.Element {
             {props.sessionActive ? '● Akhiri & simpan sesi ke berkas kasus' : 'Mulai sesi investigasi'}
           </Text>
         </Pressable>
-      </View>
+      </NeonPanel>
 
       {props.notice ? <Text style={ui.notice}>{props.notice}</Text> : null}
 
@@ -332,18 +351,11 @@ const styles = StyleSheet.create({
   heroTitle: { color: COLORS.text, fontSize: 44, fontWeight: '900', letterSpacing: 3, marginTop: 2 },
   heroSub: { color: COLORS.body, fontSize: 14, lineHeight: 20, marginTop: 4 },
   heroLinks: { flexDirection: 'row', gap: 22, marginTop: 8 },
-  radarPanel: {
-    marginTop: 18,
-    borderWidth: 1.5,
-    borderColor: COLORS.cyan,
-    borderRadius: 24,
-    padding: 18,
-    backgroundColor: '#03122e',
-    alignItems: 'center',
-    shadowColor: COLORS.cyan,
-    shadowOpacity: 0.35,
-    shadowRadius: 18,
-    elevation: 8,
+  radarPanel: { marginTop: 20, alignItems: 'center' },
+  radarTilt: {
+    transform: [{ perspective: 700 }, { rotateX: '14deg' }],
+    borderRadius: 999,
+    ...glow(COLORS.neon, 30, 0.75),
   },
   radarHint: { color: COLORS.body, fontSize: 13, textAlign: 'center', marginTop: 10, lineHeight: 18 },
   progressTrack: {
@@ -351,8 +363,9 @@ const styles = StyleSheet.create({
   },
   progressFill: { height: '100%', backgroundColor: COLORS.cyan },
   panel: {
-    backgroundColor: COLORS.card, borderRadius: 18, padding: 16,
-    borderWidth: 1, borderColor: COLORS.border,
+    backgroundColor: COLORS.card, borderRadius: 20, padding: 16,
+    borderWidth: 1.5, borderColor: COLORS.border, borderTopColor: COLORS.borderBright,
+    ...glow(COLORS.electric, 16, 0.45),
   },
   panelExplain: { color: COLORS.body, fontSize: 13, lineHeight: 19, marginTop: 8 },
   chipRow: { flexDirection: 'row', gap: 10, marginTop: 12 },
@@ -360,17 +373,18 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: COLORS.border, borderRadius: 999,
     paddingVertical: 8, paddingHorizontal: 16,
   },
-  chipActive: { backgroundColor: '#0284c7', borderColor: COLORS.cyan },
+  chipActive: { backgroundColor: '#0369c9', borderColor: COLORS.neon, ...glow(COLORS.neon, 12, 0.8) },
   chipText: { color: COLORS.muted, fontWeight: '700', fontSize: 13 },
   chipTextActive: { color: '#f0f9ff' },
   sensorPanel: {
-    backgroundColor: COLORS.card, borderRadius: 18, padding: 16, marginTop: 12,
-    borderWidth: 1, borderColor: COLORS.border,
+    backgroundColor: COLORS.card, borderRadius: 20, padding: 16, marginTop: 12,
+    borderWidth: 1.5, borderColor: COLORS.border, borderTopColor: COLORS.borderBright,
+    ...glow(COLORS.electric, 14, 0.4),
   },
   sensorHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   sensorInstrument: { color: COLORS.text, fontSize: 16, fontWeight: '800' },
   sensorNormal: { color: COLORS.muted, fontSize: 12, lineHeight: 16, marginTop: 2 },
-  sensorBig: { color: COLORS.cyan, fontSize: 20, fontWeight: '900' },
+  sensorBig: { color: COLORS.neon, fontSize: 22, fontWeight: '900', textShadowColor: COLORS.neon, textShadowRadius: 12, textShadowOffset: { width: 0, height: 0 } },
   infoBtn: {
     width: 30, height: 30, borderRadius: 15, borderWidth: 1.5, borderColor: COLORS.cyan,
     alignItems: 'center', justifyContent: 'center',

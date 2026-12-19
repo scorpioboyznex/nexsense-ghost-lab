@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Line, Polyline } from 'react-native-svg';
-import { COLORS } from '../theme';
+import Svg, { Circle, Defs, Line, LinearGradient as SvgGradient, Polygon, Polyline, Stop } from 'react-native-svg';
+import { COLORS, glow } from '../theme';
 
 /**
  * Instrumen visual NEXSENSE v0.3.0: radar sweep dengan blip anomali,
@@ -52,13 +52,14 @@ export function Radar({
   const r = c - 6;
   const sweepRad = ((angle - 90) * Math.PI) / 180;
   const scoreColor =
-    score === null ? COLORS.faint : score >= 60 ? COLORS.pink : score >= 35 ? COLORS.amber : COLORS.cyan;
+    score === null ? COLORS.faint : score >= 60 ? COLORS.pink : score >= 35 ? COLORS.amber : COLORS.neon;
 
   return (
     <View style={styles.radarWrap}>
       <Svg width={size} height={size}>
+        <Circle cx={c} cy={c} r={r + 4} stroke={COLORS.neon} strokeWidth={2.5} fill="rgba(0,40,90,0.35)" opacity={0.95} />
         {[1, 0.75, 0.5, 0.25].map((f) => (
-          <Circle key={f} cx={c} cy={c} r={r * f} stroke={COLORS.border} strokeWidth={1} fill="none" />
+          <Circle key={f} cx={c} cy={c} r={r * f} stroke={COLORS.borderBright} strokeWidth={1} fill="none" opacity={0.65} />
         ))}
         <Line x1={c - r} y1={c} x2={c + r} y2={c} stroke={COLORS.border} strokeWidth={1} />
         <Line x1={c} y1={c - r} x2={c} y2={c + r} stroke={COLORS.border} strokeWidth={1} />
@@ -182,7 +183,14 @@ export function Sparkline({
     .join(' ');
   return (
     <Svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
-      <Polyline points={points} fill="none" stroke={color} strokeWidth={2} />
+      <Defs>
+        <SvgGradient id="sparkFill" x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor={color} stopOpacity={0.45} />
+          <Stop offset="1" stopColor={color} stopOpacity={0.02} />
+        </SvgGradient>
+      </Defs>
+      <Polygon points={`0,${height} ${points} ${width},${height}`} fill="url(#sparkFill)" />
+      <Polyline points={points} fill="none" stroke={color} strokeWidth={2.5} />
     </Svg>
   );
 }
@@ -197,9 +205,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 4,
   },
-  radarScore: { fontSize: 56, fontWeight: '900', lineHeight: 62 },
+  radarScore: { fontSize: 60, fontWeight: '900', lineHeight: 66, textShadowColor: COLORS.neon, textShadowRadius: 22, textShadowOffset: { width: 0, height: 0 } },
   radarLabel: { color: COLORS.cyanSoft, letterSpacing: 2, fontSize: 10, fontWeight: '700' },
   k2Row: { flexDirection: 'row', gap: 10, justifyContent: 'center', paddingVertical: 6 },
-  k2Lamp: { width: 34, height: 34, borderRadius: 17, borderWidth: 2 },
+  k2Lamp: { width: 40, height: 40, borderRadius: 20, borderWidth: 2.5 },
   k2Caption: { color: COLORS.body, fontSize: 13, textAlign: 'center', marginTop: 4 },
 });

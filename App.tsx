@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
 import { Accelerometer, Barometer, Gyroscope, LightSensor, Magnetometer } from 'expo-sensors';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -19,7 +20,7 @@ import {
   loadSessions,
   saveSession,
 } from './src/storage';
-import { COLORS } from './src/theme';
+import { COLORS, glow } from './src/theme';
 
 const CALIBRATION_SECONDS = 30;
 const SPIKE_THRESHOLD = 60;
@@ -29,7 +30,7 @@ type TabKey = 'lab' | 'kamera' | 'evp' | 'spirit' | 'kasus' | 'panduan';
 
 const TABS: { key: TabKey; label: string }[] = [
   { key: 'lab', label: 'Lab' },
-  { key: 'kamera', label: 'Kamera' },
+  { key: 'kamera', label: 'Ghost Cam' },
   { key: 'evp', label: 'EVP' },
   { key: 'spirit', label: 'Spirit' },
   { key: 'kasus', label: 'Kasus' },
@@ -280,7 +281,13 @@ export default function App(): React.JSX.Element {
   }
 
   return (
-    <View style={styles.root}>
+    <LinearGradient
+      colors={[COLORS.bg, COLORS.bgMid, COLORS.bgBlue, COLORS.bg]}
+      locations={[0, 0.45, 0.8, 1]}
+      start={{ x: 0.5, y: 0 }}
+      end={{ x: 0.5, y: 1 }}
+      style={styles.root}
+    >
       <StatusBar style="light" />
       <View style={styles.body}>
         {showAbout ? (
@@ -304,9 +311,17 @@ export default function App(): React.JSX.Element {
             onToggleSession={toggleSession}
             onOpenAbout={() => setShowAbout(true)}
             onOpenGuide={() => setTab('panduan')}
+            onOpenGhostCam={() => setTab('kamera')}
+            onOpenSpirit={() => setTab('spirit')}
           />
         ) : tab === 'kamera' ? (
-          <CameraScreen onMotionEvent={onMotionEvent} active={tab === 'kamera' && !showAbout} />
+          <CameraScreen
+            onMotionEvent={onMotionEvent}
+            active={tab === 'kamera' && !showAbout}
+            anomalyScore={baseline ? anomaly.score : null}
+            emfUt={values.magnetometer ?? null}
+            reduceMotion={reduceMotion}
+          />
         ) : tab === 'evp' ? (
           <EvpScreen />
         ) : tab === 'spirit' ? (
@@ -327,7 +342,7 @@ export default function App(): React.JSX.Element {
           return (
             <Pressable
               key={t.key}
-              style={styles.tabItem}
+              style={[styles.tabItem, active && styles.tabItemActive]}
               onPress={() => {
                 setShowAbout(false);
                 setTab(t.key);
@@ -341,7 +356,7 @@ export default function App(): React.JSX.Element {
           );
         })}
       </View>
-    </View>
+    </LinearGradient>
   );
 }
 
@@ -350,15 +365,26 @@ const styles = StyleSheet.create({
   body: { flex: 1 },
   tabBar: {
     flexDirection: 'row',
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
-    backgroundColor: '#030b1e',
-    paddingBottom: 10,
+    borderTopWidth: 2,
+    borderTopColor: COLORS.neon,
+    backgroundColor: 'rgba(2,10,34,0.96)',
+    paddingBottom: 12,
     paddingTop: 8,
+    paddingHorizontal: 6,
+    gap: 4,
+    ...glow(COLORS.neon, 20, 0.55),
   },
-  tabItem: { flex: 1, alignItems: 'center', paddingVertical: 6 },
-  tabLabel: { color: COLORS.muted, fontSize: 13, fontWeight: '700' },
-  tabLabelActive: { color: COLORS.cyan },
+  tabItem: { flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 14 },
+  tabItemActive: {
+    backgroundColor: 'rgba(0,229,255,0.16)',
+    borderWidth: 1.5, borderColor: COLORS.neon,
+    ...glow(COLORS.neon, 14, 0.8),
+  },
+  tabLabel: { color: COLORS.muted, fontSize: 12, fontWeight: '800', letterSpacing: 0.5 },
+  tabLabelActive: {
+    color: '#fff', textShadowColor: COLORS.neon, textShadowRadius: 10,
+    textShadowOffset: { width: 0, height: 0 },
+  },
   sessionDot: {
     width: 6,
     height: 6,
