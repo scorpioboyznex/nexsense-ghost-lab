@@ -20,7 +20,9 @@ export interface SessionRecord {
   samples: { at: string; score: number; dominant: SensorKey | null }[];
 }
 
-const KEY = 'nexsense.sessions.v1';
+export const SESSIONS_KEY = 'nexsense.sessions.v1';
+export const ONBOARDING_KEY = 'nexsense.onboarding.v1';
+const KEY = SESSIONS_KEY;
 const MAX_SESSIONS = 50;
 
 export async function loadSessions(): Promise<SessionRecord[]> {
@@ -28,7 +30,22 @@ export async function loadSessions(): Promise<SessionRecord[]> {
     const raw = await AsyncStorage.getItem(KEY);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as SessionRecord[]) : [];
+    if (!Array.isArray(parsed)) return [];
+    // Data rusak/versi lama tidak boleh membuat aplikasi crash saat startup:
+    // hanya sesi dengan bentuk valid yang dipertahankan.
+    return parsed.filter((s): s is SessionRecord => {
+      if (!s || typeof s !== 'object') return false;
+      const r = s as Partial<SessionRecord>;
+      return (
+        typeof r.id === 'string' &&
+        typeof r.startedAt === 'string' &&
+        typeof r.endedAt === 'string' &&
+        typeof r.peakScore === 'number' &&
+        Number.isFinite(r.peakScore) &&
+        Array.isArray(r.spikes) &&
+        Array.isArray(r.samples)
+      );
+    });
   } catch {
     return [];
   }
@@ -69,4 +86,8 @@ export function sessionSummary(session: SessionRecord): string {
     `Lonjakan sensor: ${sensor} · Kejadian gerakan kamera: ${gerakan}`,
     'Catatan: skor mengukur perubahan sensor terhadap baseline ruangan, bukan bukti keberadaan jin/hantu.',
   ].join('\n');
+}
+
+export async function clearSessions(): Promise<void> {
+  await AsyncStorage.removeItem(KEY).catch(() => undefined);
 }

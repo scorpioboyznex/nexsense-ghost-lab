@@ -1,12 +1,14 @@
 import React from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
+import DeleteAllDataButton from '../components/DeleteAllDataButton';
 import { ui } from '../theme';
 
 interface Props {
   onClose: () => void;
+  onDataWiped: () => void;
 }
 
-export default function AboutScreen({ onClose }: Props): React.JSX.Element {
+export default function AboutScreen({ onClose, onDataWiped }: Props): React.JSX.Element {
   return (
     <ScrollView style={ui.screen} contentContainerStyle={ui.content}>
       <Text style={ui.brand}>SCORPIO BOYZ NEX</Text>
@@ -26,6 +28,11 @@ export default function AboutScreen({ onClose }: Props): React.JSX.Element {
         </Text>
         <Text style={ui.bullet}>
           Mode bank kata adalah simulasi hiburan yang dilabeli jelas, bukan komunikasi roh.
+        </Text>
+        <Text style={ui.bullet}>
+          Positioning kami sederhana: NEXSENSE adalah alat investigasi transparan — kami menjual
+          metode dan data, bukan hantu. Setiap skor bisa lo periksa penyebab biasanya, dan data
+          mentahnya bisa lo ekspor sendiri.
         </Text>
       </View>
 
@@ -63,6 +70,15 @@ export default function AboutScreen({ onClose }: Props): React.JSX.Element {
         <Text style={ui.bullet}>
           • Merekam orang lain tanpa izin bisa melanggar hukum dan etika — minta izin dulu.
         </Text>
+      </View>
+
+      <Text style={ui.sectionTitle}>Data lokal</Text>
+      <View style={ui.card}>
+        <Text style={ui.bullet}>
+          Semua data ada di HP ini, jadi lo yang memegang kendali penuh — termasuk menghapus
+          semuanya kapan pun.
+        </Text>
+        <DeleteAllDataButton onWiped={onDataWiped} />
       </View>
 
       <Pressable style={ui.button} onPress={onClose} accessibilityRole="button">

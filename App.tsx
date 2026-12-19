@@ -11,13 +11,18 @@ import JournalScreen from './src/screens/JournalScreen';
 import LabScreen, { ALL_SENSORS, Availability, SensorValues } from './src/screens/LabScreen';
 import OnboardingScreen from './src/screens/OnboardingScreen';
 import SimulationScreen from './src/screens/SimulationScreen';
-import { SessionRecord, SpikeEvent, loadSessions, saveSession } from './src/storage';
+import {
+  ONBOARDING_KEY,
+  SessionRecord,
+  SpikeEvent,
+  loadSessions,
+  saveSession,
+} from './src/storage';
 import { COLORS } from './src/theme';
 
 const CALIBRATION_SECONDS = 30;
 const SPIKE_THRESHOLD = 60;
 const SPIKE_COOLDOWN_MS = 5000;
-const ONBOARDING_KEY = 'nexsense.onboarding.v1';
 
 type TabKey = 'lab' | 'kamera' | 'evp' | 'jurnal' | 'simulasi';
 
@@ -72,6 +77,9 @@ export default function App(): React.JSX.Element {
     let cancelled = false;
 
     const push = (key: SensorKey, value: number): void => {
+      // Guard sensor null/NaN: pembacaan tidak valid tidak masuk state,
+      // baseline, maupun skor anomali.
+      if (!Number.isFinite(value)) return;
       valuesRef.current = { ...valuesRef.current, [key]: value };
       setValues(valuesRef.current);
       if (calibSamplesRef.current[key] !== undefined) {
@@ -256,7 +264,7 @@ export default function App(): React.JSX.Element {
       <StatusBar style="light" />
       <View style={styles.body}>
         {showAbout ? (
-          <AboutScreen onClose={() => setShowAbout(false)} />
+          <AboutScreen onClose={() => setShowAbout(false)} onDataWiped={() => setSessions([])} />
         ) : tab === 'lab' ? (
           <LabScreen
             values={values}
@@ -276,11 +284,11 @@ export default function App(): React.JSX.Element {
             onOpenAbout={() => setShowAbout(true)}
           />
         ) : tab === 'kamera' ? (
-          <CameraScreen onMotionEvent={onMotionEvent} />
+          <CameraScreen onMotionEvent={onMotionEvent} active={tab === 'kamera' && !showAbout} />
         ) : tab === 'evp' ? (
           <EvpScreen />
         ) : tab === 'jurnal' ? (
-          <JournalScreen sessions={sessions} />
+          <JournalScreen sessions={sessions} onDataWiped={() => setSessions([])} />
         ) : (
           <SimulationScreen
             sensorValue={values.magnetometer ?? values.akselerometer ?? 0}

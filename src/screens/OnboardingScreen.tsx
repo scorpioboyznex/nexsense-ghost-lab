@@ -5,7 +5,7 @@ import { COLORS, ui } from '../theme';
 const SLIDES: { title: string; body: string }[] = [
   {
     title: 'Selamat datang di NEXSENSE',
-    body: 'Ghost Hunt Lab dari Scorpio Boyz Nex. Aplikasi ini mengubah HP lo jadi laboratorium investigasi: sensor magnet, gerak, tekanan, cahaya, kamera malam, dan perekam EVP.',
+    body: 'Ghost Hunt Lab dari Scorpio Boyz Nex: alat investigasi transparan yang mengubah HP lo jadi laboratorium sensor — magnet, gerak, tekanan, cahaya, kamera malam, dan perekam EVP. Kami menjual metode dan data, bukan hantu.',
   },
   {
     title: 'Jujur sejak awal',

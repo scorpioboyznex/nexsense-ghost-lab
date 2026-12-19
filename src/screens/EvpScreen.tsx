@@ -1,5 +1,6 @@
 import {
   RecordingPresets,
+  getRecordingPermissionsAsync,
   requestRecordingPermissionsAsync,
   setAudioModeAsync,
   useAudioPlayer,
@@ -9,7 +10,7 @@ import {
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
   EvpRecording,
   addRecording,
@@ -63,6 +64,22 @@ export default function EvpScreen(): React.JSX.Element {
 
   const startRecording = useCallback(async (): Promise<void> => {
     try {
+      // Rationale izin sebelum dialog sistem bila izin belum diberikan.
+      const existing = await getRecordingPermissionsAsync().catch(() => null);
+      if (!existing?.granted) {
+        const proceed = await new Promise<boolean>((resolve) => {
+          Alert.alert(
+            'Izin mikrofon untuk EVP',
+            'Perekam EVP butuh izin mikrofon untuk merekam suara ruangan saat lo menekan tombol rekam. Rekaman tersimpan lokal di HP ini, tidak diunggah ke mana pun, dan mikrofon mati di luar sesi rekam.',
+            [
+              { text: 'Batal', style: 'cancel', onPress: () => resolve(false) },
+              { text: 'Lanjut', onPress: () => resolve(true) },
+            ],
+            { cancelable: false },
+          );
+        });
+        if (!proceed) return;
+      }
       const perm = await requestRecordingPermissionsAsync();
       if (!perm.granted) {
         setNotice('Izin mikrofon ditolak. NEXSENSE hanya merekam saat lo menekan tombol rekam.');

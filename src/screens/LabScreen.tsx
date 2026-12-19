@@ -23,7 +23,7 @@ export const ALL_SENSORS: SensorKey[] = [
 ];
 
 function formatValue(key: SensorKey, value: number | undefined): string {
-  if (value === undefined) return '—';
+  if (value === undefined || !Number.isFinite(value)) return '—';
   const digits = key === 'cahaya' ? 0 : 2;
   return `${value.toFixed(digits)} ${SENSOR_UNIT[key]}`;
 }

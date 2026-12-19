@@ -47,8 +47,8 @@ const WEIGHT: Record<SensorKey, number> = {
 export function computeBaseline(samples: Partial<Record<SensorKey, number[]>>): Baseline {
   const baseline: Baseline = {};
   (Object.keys(samples) as SensorKey[]).forEach((key) => {
-    const values = samples[key];
-    if (!values || values.length < 5) return;
+    const values = (samples[key] ?? []).filter((v) => Number.isFinite(v));
+    if (values.length < 5) return;
     const mean = values.reduce((a, b) => a + b, 0) / values.length;
     const variance = values.reduce((a, b) => a + (b - mean) ** 2, 0) / values.length;
     baseline[key] = { mean, std: Math.sqrt(variance), samples: values.length };
@@ -79,6 +79,7 @@ export function computeAnomaly(
     const stat = baseline[key];
     const value = current[key];
     if (!stat || value === undefined || !Number.isFinite(value)) return;
+    if (!Number.isFinite(stat.mean) || !Number.isFinite(stat.std)) return;
     const z = Math.abs(value - stat.mean) / Math.max(stat.std, STD_FLOOR[key]);
     zScores[key] = z;
     weightedSum += z * WEIGHT[key];
@@ -91,7 +92,8 @@ export function computeAnomaly(
 
   if (weightTotal === 0) return { score: 0, dominant: null, zScores };
   const zAvg = weightedSum / weightTotal;
-  const score = Math.round(100 * (1 - Math.exp(-zAvg / 3)));
+  if (!Number.isFinite(zAvg)) return { score: 0, dominant: null, zScores };
+  const score = Math.min(100, Math.max(0, Math.round(100 * (1 - Math.exp(-zAvg / 3)))));
   return { score, dominant, zScores };
 }
 

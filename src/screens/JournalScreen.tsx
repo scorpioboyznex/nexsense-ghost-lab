@@ -1,18 +1,37 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import React, { useCallback, useState } from 'react';
-import { Pressable, ScrollView, Share, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Share, Text, View } from 'react-native';
+import DeleteAllDataButton from '../components/DeleteAllDataButton';
 import { SessionRecord, sessionSummary, sessionToCsv } from '../storage';
 import { ui } from '../theme';
 
 interface Props {
   sessions: SessionRecord[];
+  /** Dipanggil setelah semua data dihapus, agar state sesi dikosongkan. */
+  onDataWiped: () => void;
 }
 
-export default function JournalScreen({ sessions }: Props): React.JSX.Element {
+/** Peringatan sebelum data sesi meninggalkan HP (audit Benteng). */
+function confirmExport(kind: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    Alert.alert(
+      `Bagikan ${kind}?`,
+      'File ini berisi data sesi investigasi lo: cap waktu, skor anomali, lonjakan sensor, dan kejadian gerakan kamera. Setelah dibagikan, penerima bisa menyalin dan meneruskannya. Lanjutkan hanya bila lo memang ingin membagikannya.',
+      [
+        { text: 'Batal', style: 'cancel', onPress: () => resolve(false) },
+        { text: 'Bagikan', onPress: () => resolve(true) },
+      ],
+      { cancelable: false },
+    );
+  });
+}
+
+export default function JournalScreen({ sessions, onDataWiped }: Props): React.JSX.Element {
   const [notice, setNotice] = useState<string | null>(null);
 
   const exportCsv = useCallback(async (session: SessionRecord): Promise<void> => {
+    if (!(await confirmExport('CSV sesi'))) return;
     try {
       const uri = `${FileSystem.documentDirectory}nexsense-sesi-${session.id}.csv`;
       await FileSystem.writeAsStringAsync(uri, sessionToCsv(session));
@@ -27,6 +46,7 @@ export default function JournalScreen({ sessions }: Props): React.JSX.Element {
   }, []);
 
   const shareSummary = useCallback(async (session: SessionRecord): Promise<void> => {
+    if (!(await confirmExport('ringkasan sesi'))) return;
     try {
       await Share.share({ message: sessionSummary(session) });
     } catch {
@@ -74,6 +94,15 @@ export default function JournalScreen({ sessions }: Props): React.JSX.Element {
           );
         })
       )}
+
+      <Text style={ui.sectionTitle}>Data lokal</Text>
+      <View style={ui.card}>
+        <Text style={ui.bullet}>
+          Hapus jurnal sesi, rekaman EVP, video lokal, dan file ekspor dari HP ini secara
+          permanen.
+        </Text>
+        <DeleteAllDataButton onWiped={onDataWiped} />
+      </View>
     </ScrollView>
   );
 }

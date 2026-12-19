@@ -2,20 +2,26 @@ import { CameraView, useCameraPermissions, useMicrophonePermissions } from 'expo
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, AppState, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { GRID_H, GRID_W, compareGrids, luminanceGridFromJpegBase64 } from '../motion';
 import { COLORS, ui } from '../theme';
 
-const MOTION_INTERVAL_MS = 700;
+// Interval awal deteksi gerakan. Adaptif: bila satu frame (foto + decode
+// JPEG) butuh waktu lebih lama dari interval, interval dilonggarkan agar
+// HP kelas bawah (POCO M3) tidak menumpuk antrean frame / OOM.
+const MOTION_INTERVAL_MS = 1200;
+const MOTION_INTERVAL_MAX_MS = 3000;
 const MOTION_THRESHOLD = 35;
 const MOTION_COOLDOWN_MS = 5000;
 
 interface Props {
   /** Dipanggil saat gerakan signifikan terdeteksi, untuk timeline sesi. */
   onMotionEvent: (score: number) => void;
+  /** Tab kamera sedang aktif. Loop gerakan berhenti saat tidak aktif. */
+  active?: boolean;
 }
 
-export default function CameraScreen({ onMotionEvent }: Props): React.JSX.Element {
+export default function CameraScreen({ onMotionEvent, active = true }: Props): React.JSX.Element {
   const [permission, requestPermission] = useCameraPermissions();
   const [micPermission, requestMicPermission] = useMicrophonePermissions();
   const [torch, setTorch] = useState(false);
@@ -26,6 +32,8 @@ export default function CameraScreen({ onMotionEvent }: Props): React.JSX.Elemen
   const [hottest, setHottest] = useState<number | null>(null);
   const [recording, setRecording] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [intervalMs, setIntervalMs] = useState(MOTION_INTERVAL_MS);
+  const [appActive, setAppActive] = useState(AppState.currentState === 'active');
 
   const cameraRef = useRef<CameraView | null>(null);
   const prevGridRef = useRef<number[] | null>(null);
@@ -34,51 +42,93 @@ export default function CameraScreen({ onMotionEvent }: Props): React.JSX.Elemen
   const onMotionRef = useRef(onMotionEvent);
   onMotionRef.current = onMotionEvent;
 
-  // Loop deteksi gerakan: foto berkala kualitas rendah -> grid luminance.
+  // Berhenti saat aplikasi masuk background; lanjut saat kembali aktif.
   useEffect(() => {
-    if (!motionOn) {
+    const subState = AppState.addEventListener('change', (state) => {
+      setAppActive(state === 'active');
+    });
+    return () => subState.remove();
+  }, []);
+
+  // Loop deteksi gerakan: foto berkala kualitas terendah -> grid luminance.
+  // Penjadwalan rekursif setTimeout SETELAH frame selesai diproses, bukan
+  // setInterval: tidak ada antrean frame, frame dilewati bila proses
+  // sebelumnya belum selesai (guard busyRef), interval adaptif terhadap
+  // kecepatan decode perangkat.
+  useEffect(() => {
+    if (!motionOn || !active || !appActive) {
       prevGridRef.current = null;
       return;
     }
     let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let currentInterval = MOTION_INTERVAL_MS;
+    setIntervalMs(currentInterval);
+
     const tick = async (): Promise<void> => {
-      if (cancelled || busyRef.current || !cameraRef.current) return;
-      busyRef.current = true;
-      try {
-        const photo = await cameraRef.current.takePictureAsync({
-          quality: 0.1,
-          base64: true,
-          skipProcessing: true,
-          shutterSound: false,
-        });
-        if (cancelled || !photo?.base64) return;
-        const grid = luminanceGridFromJpegBase64(photo.base64);
-        if (!grid) return;
-        if (prevGridRef.current) {
-          const result = compareGrids(prevGridRef.current, grid);
-          setMotionScore(result.score);
-          setBrightness(Math.round(result.brightness));
-          setHottest(result.score >= MOTION_THRESHOLD ? result.hottestCell : null);
-          const now = Date.now();
-          if (result.score >= MOTION_THRESHOLD && now - lastEventRef.current > MOTION_COOLDOWN_MS) {
-            lastEventRef.current = now;
-            onMotionRef.current(result.score);
+      if (cancelled) return;
+      const startedAt = Date.now();
+      // Guard in-flight: lewati frame ini bila proses sebelumnya belum
+      // selesai — jangan pernah menumpuk antrean.
+      if (!busyRef.current && cameraRef.current) {
+        busyRef.current = true;
+        try {
+          const photo = await cameraRef.current.takePictureAsync({
+            quality: 0,
+            base64: true,
+            skipProcessing: true,
+            shutterSound: false,
+          });
+          if (!cancelled && photo?.base64) {
+            const grid = luminanceGridFromJpegBase64(photo.base64);
+            if (grid) {
+              if (prevGridRef.current) {
+                const result = compareGrids(prevGridRef.current, grid);
+                setMotionScore(result.score);
+                setBrightness(Math.round(result.brightness));
+                setHottest(result.score >= MOTION_THRESHOLD ? result.hottestCell : null);
+                const now = Date.now();
+                if (
+                  result.score >= MOTION_THRESHOLD &&
+                  now - lastEventRef.current > MOTION_COOLDOWN_MS
+                ) {
+                  lastEventRef.current = now;
+                  onMotionRef.current(result.score);
+                }
+              }
+              prevGridRef.current = grid;
+            }
           }
+        } catch {
+          // Frame gagal diambil (mis. kamera sibuk merekam) — lewati saja.
+        } finally {
+          busyRef.current = false;
         }
-        prevGridRef.current = grid;
-      } catch {
-        // Frame gagal diambil (mis. kamera sibuk merekam) — lewati saja.
-      } finally {
-        busyRef.current = false;
       }
+      if (cancelled) return;
+      // Adaptasi: frame lambat -> longgarkan interval (maks 3 detik);
+      // frame cepat -> rapatkan perlahan kembali ke 1,2 detik.
+      const elapsed = Date.now() - startedAt;
+      if (elapsed > currentInterval) {
+        currentInterval = Math.min(
+          MOTION_INTERVAL_MAX_MS,
+          Math.ceil((elapsed * 1.25) / 100) * 100,
+        );
+      } else if (currentInterval > MOTION_INTERVAL_MS) {
+        currentInterval = Math.max(MOTION_INTERVAL_MS, currentInterval - 200);
+      }
+      setIntervalMs(currentInterval);
+      timer = setTimeout(() => {
+        tick().catch(() => undefined);
+      }, currentInterval);
     };
-    const id = setInterval(tick, MOTION_INTERVAL_MS);
     tick().catch(() => undefined);
     return () => {
       cancelled = true;
-      clearInterval(id);
+      if (timer) clearTimeout(timer);
+      prevGridRef.current = null;
     };
-  }, [motionOn]);
+  }, [motionOn, active, appActive]);
 
   const toggleRecording = useCallback(async (): Promise<void> => {
     if (!cameraRef.current) return;
@@ -87,6 +137,19 @@ export default function CameraScreen({ onMotionEvent }: Props): React.JSX.Elemen
       return;
     }
     if (!micPermission?.granted) {
+      // Rationale izin sebelum dialog sistem: jelaskan kenapa mikrofon diminta.
+      const proceed = await new Promise<boolean>((resolve) => {
+        Alert.alert(
+          'Izin mikrofon untuk video',
+          'Video kamera malam direkam dengan suara ruangan, jadi NEXSENSE butuh izin mikrofon. Rekaman tersimpan lokal di HP ini dan mikrofon hanya aktif selama lo merekam.',
+          [
+            { text: 'Batal', style: 'cancel', onPress: () => resolve(false) },
+            { text: 'Lanjut', onPress: () => resolve(true) },
+          ],
+          { cancelable: false },
+        );
+      });
+      if (!proceed) return;
       const res = await requestMicPermission();
       if (!res.granted) {
         setNotice('Izin mikrofon ditolak — video direkam tanpa suara tetap butuh izin ini di sebagian HP. Coba izinkan dulu.');
@@ -145,7 +208,7 @@ export default function CameraScreen({ onMotionEvent }: Props): React.JSX.Elemen
     <ScrollView style={ui.screen} contentContainerStyle={ui.content}>
       <Text style={ui.title}>Kamera Malam</Text>
       <Text style={ui.honest}>
-        Deteksi gerakan membandingkan foto berkala tiap ~0,7 detik (grid kecerahan kasar). Skor naik
+        Deteksi gerakan membandingkan foto berkala tiap ~{(intervalMs / 1000).toFixed(1).replace('.', ',')} detik (interval adaptif mengikuti kecepatan HP, grid kecerahan kasar). Skor naik
         berarti gambar berubah — orang lewat, cahaya berubah, atau HP bergeser. Bukan deteksi
         makhluk.
       </Text>

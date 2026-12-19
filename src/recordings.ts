@@ -10,7 +10,8 @@ export interface EvpRecording {
   peakMetering: number | null;
 }
 
-const KEY = 'nexsense.evp.v1';
+export const EVP_KEY = 'nexsense.evp.v1';
+const KEY = EVP_KEY;
 const MAX_RECORDINGS = 100;
 
 export async function loadRecordings(): Promise<EvpRecording[]> {
@@ -18,7 +19,18 @@ export async function loadRecordings(): Promise<EvpRecording[]> {
     const raw = await AsyncStorage.getItem(KEY);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as EvpRecording[]) : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((r): r is EvpRecording => {
+      if (!r || typeof r !== 'object') return false;
+      const rec = r as Partial<EvpRecording>;
+      return (
+        typeof rec.id === 'string' &&
+        typeof rec.uri === 'string' &&
+        typeof rec.createdAt === 'string' &&
+        typeof rec.durationMillis === 'number' &&
+        Number.isFinite(rec.durationMillis)
+      );
+    });
   } catch {
     return [];
   }
@@ -36,4 +48,8 @@ export async function removeRecording(id: string): Promise<EvpRecording[]> {
   const next = existing.filter((r) => r.id !== id);
   await AsyncStorage.setItem(KEY, JSON.stringify(next));
   return next;
+}
+
+export async function clearRecordings(): Promise<void> {
+  await AsyncStorage.removeItem(KEY).catch(() => undefined);
 }
